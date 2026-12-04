@@ -507,6 +507,14 @@ function renderProgress() {
 
 async function init() {
   if ('serviceWorker' in navigator) {
+    // When a newer version takes over, reload once so the phone never runs
+    // a mix of old and new files.
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloaded) return;
+      reloaded = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   const saved = localStorage.getItem(NAME_KEY);
