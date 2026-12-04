@@ -12,6 +12,7 @@
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="practice.css" />
+  <link rel="stylesheet" href="explain.css" />
 </head>
 <body>
   <header class="topbar">
@@ -97,6 +98,13 @@
         <h3 id="quiz-question"></h3>
         <div id="quiz-options" class="options"></div>
         <p id="quiz-feedback" class="feedback" hidden></p>
+        <div id="quiz-explain" class="explain" hidden>
+          <p class="explain-title">למה?</p>
+          <p id="explain-summary"></p>
+          <p id="explain-choice" class="explain-choice" hidden></p>
+          <button id="explain-all" class="link-btn dark" type="button" hidden>הצגת הסבר לכל התשובות</button>
+          <ol id="explain-options" class="explain-options" hidden></ol>
+        </div>
         <button id="quiz-next" class="primary next" type="button" hidden>הבאה</button>
         <div id="quiz-summary" hidden></div>
       </div>

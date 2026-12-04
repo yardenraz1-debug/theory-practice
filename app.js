@@ -283,6 +283,7 @@ function renderQuestion() {
   $('quiz-next').hidden = true;
   $('quiz-summary').hidden = true;
   $('quiz-summary').textContent = '';
+  $('quiz-explain').hidden = true;
 }
 
 function answer(choice) {
@@ -308,7 +309,77 @@ function answer(choice) {
   const last = session.index === session.ids.length - 1;
   next.textContent = last ? 'לסיכום' : 'הבאה';
   next.hidden = false;
+
+  showExplanation(q, choice, ok);
 }
+
+// ---------- Explanations ("למה?") ----------
+
+const explainCache = new Map();
+
+// Reads the stored explanation for one question. Returns null when there is none
+// or the phone is offline; failures are not cached, so a later try can succeed.
+async function fetchExplanation(id) {
+  if (explainCache.has(id)) return explainCache.get(id);
+  const cfg = window.THEORY_CONFIG;
+  try {
+    const url = `${cfg.supabaseUrl}/rest/v1/theory_explanations?question_id=eq.${id}&select=summary,option_explanations`;
+    const res = await fetch(url, {
+      headers: { apikey: cfg.supabaseKey, Authorization: `Bearer ${cfg.supabaseKey}` },
+    });
+    if (!res.ok) return null;
+    const rows = await res.json();
+    const row = rows[0] || null;
+    explainCache.set(id, row);
+    return row;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function showExplanation(q, choice, ok) {
+  const box = $('quiz-explain');
+  const summary = $('explain-summary');
+  const choiceP = $('explain-choice');
+  const all = $('explain-all');
+  const list = $('explain-options');
+
+  box.hidden = false;
+  summary.textContent = 'טוענת הסבר...';
+  choiceP.hidden = true;
+  all.hidden = true;
+  list.hidden = true;
+  list.textContent = '';
+
+  const row = await fetchExplanation(q.id);
+  // The student may have moved on while the explanation was loading.
+  if (!answered || session.ids[session.index] !== q.id) return;
+
+  if (!row) {
+    summary.textContent = 'ההסבר לשאלה הזו עדיין לא נוסף. התשובה הנכונה מסומנת למעלה.';
+    return;
+  }
+
+  summary.textContent = row.summary;
+  if (!ok) {
+    choiceP.textContent = `למה ${LETTERS[choice]} אינה נכונה: ${row.option_explanations[choice]}`;
+    choiceP.hidden = false;
+  }
+  row.option_explanations.forEach((text, i) => {
+    const li = document.createElement('li');
+    li.textContent = `${LETTERS[i]}. ${text}`;
+    if (i === q.correct) li.classList.add('explain-correct');
+    list.appendChild(li);
+  });
+  all.textContent = 'הצגת הסבר לכל התשובות';
+  all.hidden = false;
+}
+
+$('explain-all').addEventListener('click', () => {
+  const list = $('explain-options');
+  list.hidden = !list.hidden;
+  $('explain-all').textContent = list.hidden ? 'הצגת הסבר לכל התשובות' : 'הסתרת ההסברים';
+});
 
 $('quiz-next').addEventListener('click', () => {
   if (session.index === session.ids.length - 1) {
