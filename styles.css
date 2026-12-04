@@ -1,0 +1,126 @@
+:root {
+  --bg: #f4f7fb;
+  --card: #ffffff;
+  --ink: #1d2733;
+  --muted: #5b6b7c;
+  --brand: #1f4e79;
+  --brand-soft: #dbe7f3;
+  --radius: 14px;
+  --gap: 16px;
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px var(--gap);
+  background: var(--brand);
+  color: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.screen {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--gap);
+}
+
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.card h2 {
+  margin-top: 0;
+  color: var(--brand);
+}
+
+form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+input[type="text"] {
+  font: inherit;
+  padding: 12px;
+  border: 1px solid #c6d3e1;
+  border-radius: 10px;
+  direction: rtl;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+button.primary {
+  padding: 12px;
+  border: none;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-weight: 600;
+}
+
+.link-btn {
+  background: none;
+  border: none;
+  color: #fff;
+  text-decoration: underline;
+  padding: 4px;
+}
+
+.tabbar {
+  position: fixed;
+  bottom: 0;
+  inset-inline: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: var(--card);
+  border-top: 1px solid #dfe6ee;
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 5;
+}
+
+.tabbar button {
+  padding: 12px 4px;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.tabbar button.active {
+  color: var(--brand);
+  font-weight: 700;
+  box-shadow: inset 0 3px 0 var(--brand);
+}
+
+/* Wider screens (tablets, desktops): more room, side-by-side cards later. */
+@media (min-width: 900px) {
+  .screen { padding-top: 28px; }
+  .card { padding: 28px; }
+}
+
+[hidden] { display: none !important; }

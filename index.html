@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f4e79" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="תאוריה" />
+  <title>למידת תאוריה</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>למידת תאוריה</h1>
+    <button id="switch-user" class="link-btn" type="button" hidden>החלפת שם</button>
+  </header>
+
+  <!-- Name picker: shown on first visit. No login, just a name. -->
+  <section id="name-screen" class="screen" hidden>
+    <div class="card">
+      <h2>מי לומדת היום?</h2>
+      <p>בחרי שם כדי שההתקדמות שלך תישמר.</p>
+      <form id="name-form">
+        <input id="name-input" type="text" maxlength="30" placeholder="השם שלך" required />
+        <button type="submit" class="primary">בואי נתחיל</button>
+      </form>
+    </div>
+  </section>
+
+  <main id="app" hidden>
+    <section class="screen" data-screen="learn">
+      <div class="card">
+        <h2>לימוד</h2>
+        <p>כאן יופיעו הפרקים והשאלות. (שלב 2)</p>
+      </div>
+    </section>
+    <section class="screen" data-screen="practice" hidden>
+      <div class="card">
+        <h2>תרגול</h2>
+        <p>תרגול לפי נושא וסוג רישיון. (שלב 2)</p>
+      </div>
+    </section>
+    <section class="screen" data-screen="mock" hidden>
+      <div class="card">
+        <h2>מבחן דמה</h2>
+        <p>מבחן מתוזמן. (שלב 4)</p>
+      </div>
+    </section>
+    <section class="screen" data-screen="progress" hidden>
+      <div class="card">
+        <h2>התקדמות</h2>
+        <p id="greeting"></p>
+        <p>יעד יומי ורצף ימים. (שלב 6)</p>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabbar" id="tabbar" hidden>
+    <button type="button" data-tab="learn" class="active">לימוד</button>
+    <button type="button" data-tab="practice">תרגול</button>
+    <button type="button" data-tab="mock">מבחן דמה</button>
+    <button type="button" data-tab="progress">התקדמות</button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
