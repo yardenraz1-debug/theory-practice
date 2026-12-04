@@ -878,19 +878,32 @@ $('nudge-time').addEventListener('change', onReminderTimeChange);
 
 $('reminder-test').addEventListener('click', async () => {
   const status = $('reminder-status');
+  status.textContent = 'שולחת...';
   try {
-    const sub = await pushSubscription(false);
-    if (!sub) throw new Error('no subscription');
+    // Register this phone again from scratch first: a phone's notification address can
+    // stop working (for example after reinstalling the app), and this replaces it.
+    const prefs = reminderPrefs();
+    const old = await pushSubscription(false);
+    if (old) {
+      try { await sendReminderSettings(old, false, prefs); } catch (e) { /* removed later by the server */ }
+      await old.unsubscribe();
+    }
+    const sub = await pushSubscription(true);
+    if ((await sendReminderSettings(sub, true, prefs)) !== 'on') {
+      status.textContent = 'לא הצלחנו לרשום את הטלפון לתזכורות. נסי שוב.';
+      return;
+    }
+    // Through the database (it checks the sync code and asks the server to send).
     const cfg = window.THEORY_CONFIG;
-    const res = await fetch(`${cfg.supabaseUrl}/functions/v1/theory-reminders`, {
+    const res = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/theory_push_request_test`, {
       method: 'POST',
-      headers: { apikey: cfg.supabaseKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'test', name: currentName, key: Sync.getCode(), endpoint: sub.endpoint }),
+      headers: { apikey: cfg.supabaseKey, Authorization: `Bearer ${cfg.supabaseKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_name: currentName, p_key: Sync.getCode() || '', p_endpoint: sub.endpoint }),
     });
     const data = await res.json();
-    status.textContent = data.status === 'sent'
-      ? 'נשלחה תזכורת לניסיון. היא אמורה להופיע בעוד כמה שניות.'
-      : 'התזכורת לניסיון לא נשלחה. נסי לכבות ולהפעיל שוב.';
+    if (data.status === 'queued') status.textContent = 'נשלחה תזכורת לניסיון. היא אמורה להופיע בעוד כמה שניות.';
+    else if (data.status === 'not_found') status.textContent = 'הטלפון לא רשום לתזכורות. כבי והפעילי שוב את התזכורות.';
+    else status.textContent = 'התזכורת לניסיון לא נשלחה. נסי לכבות ולהפעיל שוב.';
   } catch (e) {
     status.textContent = 'התזכורת לניסיון לא נשלחה. בדקי את החיבור לאינטרנט.';
   }
