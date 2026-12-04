@@ -7,5 +7,5 @@ window.THEORY_CONFIG = {
   // Shown on the progress screen so you can tell which version your phone is running.
   // Public key for reminder notifications (the private key stays on the server).
   vapidPublicKey: 'BEIin8gJSuC3_a7CgXYOtd5s9ON5ewZSp5nd0vwDwXFkgLZ6Xfv5VbxD8kjRyq6Th_AaIrqaVQywrtCPVq6U4yE',
-  appVersion: 'v6.1 (reminders)',
+  appVersion: 'v6.2 (reminders)',
 };

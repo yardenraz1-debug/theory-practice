@@ -1,6 +1,6 @@
 // Offline cache. Network first, so updates reach the phone as soon as it is online;
 // the cached copy is used only when the phone is offline.
-const CACHE = 'theory-practice-v6-1';
+const CACHE = 'theory-practice-v6-2';
 const SHELL = [
   './',
   'index.html',
@@ -15,6 +15,7 @@ const SHELL = [
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/apple-touch-icon.png',
+  'icons/badge-96.png',
   'images/574.jpg',
   'images/907.jpg',
   'fonts/frank-ruhl-libre-hebrew-500-normal.woff2',
@@ -71,7 +72,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title || 'למידת תאוריה', {
       body: data.body || '',
       icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
+      // Small icon in the status bar: white on transparent, as Android expects.
+      badge: 'icons/badge-96.png',
       tag: data.tag || 'theory-reminder',
       renotify: true,
       lang: 'he',
