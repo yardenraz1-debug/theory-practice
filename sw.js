@@ -1,6 +1,17 @@
-// Offline shell cache. Question data will be added to the cache in Phase 1.
-const CACHE = 'theory-practice-v1';
-const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'questions.json', 'app.js', 'manifest.webmanifest', 'icon.svg'];
+// Offline cache. Network first, so updates reach the phone as soon as it is online;
+// the cached copy is used only when the phone is offline.
+const CACHE = 'theory-practice-v2';
+const SHELL = [
+  './',
+  'index.html',
+  'styles.css',
+  'practice.css',
+  'config.js',
+  'questions.json',
+  'app.js',
+  'manifest.webmanifest',
+  'icon.svg',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
@@ -19,6 +30,12 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((response) => {
+        const copy = response.clone();
+        caches.open(CACHE).then((c) => c.put(event.request, copy));
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

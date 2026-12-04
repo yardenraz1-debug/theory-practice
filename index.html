@@ -11,6 +11,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="practice.css" />
 </head>
 <body>
   <header class="topbar">
@@ -31,29 +32,73 @@
   </section>
 
   <main id="app" hidden>
+    <p id="loading" class="muted">טוען שאלות...</p>
+    <p id="load-error" class="feedback bad" hidden>לא הצלחנו לטעון את השאלות. בדקי את החיבור לאינטרנט ונסי שוב.</p>
+
+    <!-- Learn: categories, in order -->
     <section class="screen" data-screen="learn">
       <div class="card">
         <h2>לימוד</h2>
-        <p>כאן יופיעו הפרקים והשאלות. (שלב 2)</p>
+        <p class="muted">בחרי נושא ולמדי את השאלות לפי הסדר.</p>
+        <div id="category-list" class="category-list"></div>
       </div>
     </section>
+
+    <!-- Practice: random questions with filters -->
     <section class="screen" data-screen="practice" hidden>
       <div class="card">
         <h2>תרגול</h2>
-        <p>תרגול לפי נושא וסוג רישיון. (שלב 2)</p>
+        <form id="practice-form" class="practice-form">
+          <label>נושא
+            <select id="f-category"></select>
+          </label>
+          <label>סוג רישיון
+            <select id="f-licence"></select>
+          </label>
+          <label>כמה שאלות
+            <select id="f-count">
+              <option value="10" selected>10</option>
+              <option value="20">20</option>
+              <option value="50">50</option>
+            </select>
+          </label>
+          <button type="submit" class="primary">התחלת תרגול</button>
+        </form>
+        <p id="practice-msg" class="muted" hidden></p>
       </div>
     </section>
+
+    <!-- Mock exam: Phase 4 -->
     <section class="screen" data-screen="mock" hidden>
       <div class="card">
         <h2>מבחן דמה</h2>
-        <p>מבחן מתוזמן. (שלב 4)</p>
+        <p class="muted">מבחן מתוזמן יתווסף בשלב הבא.</p>
       </div>
     </section>
+
+    <!-- Progress: encouragement and stats -->
     <section class="screen" data-screen="progress" hidden>
       <div class="card">
         <h2>התקדמות</h2>
         <p id="greeting"></p>
-        <p>יעד יומי ורצף ימים. (שלב 6)</p>
+        <div id="progress-body"></div>
+      </div>
+    </section>
+
+    <!-- Quiz: one question at a time, used by learn and practice -->
+    <section class="screen" data-screen="quiz" hidden>
+      <div class="card quiz">
+        <div class="quiz-top">
+          <span id="quiz-meta" class="muted"></span>
+          <button id="quiz-exit" class="link-btn dark" type="button">יציאה</button>
+        </div>
+        <div class="bar"><div id="quiz-bar" class="bar-fill"></div></div>
+        <img id="quiz-image" class="quiz-image" alt="תמונה של השאלה" hidden />
+        <h3 id="quiz-question"></h3>
+        <div id="quiz-options" class="options"></div>
+        <p id="quiz-feedback" class="feedback" hidden></p>
+        <button id="quiz-next" class="primary next" type="button" hidden>הבאה</button>
+        <div id="quiz-summary" hidden></div>
       </div>
     </section>
   </main>
