@@ -1,90 +1,115 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl">
+<html lang="he" dir="rtl" data-theme="pastel">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#1f4e79" />
+  <meta name="theme-color" content="#fff6f4" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="תאוריה" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>למידת תאוריה</title>
+  <!-- Theme before the first paint, so there is no flash of the wrong colours. -->
+  <script>
+    (function () {
+      try {
+        var c = JSON.parse(localStorage.getItem('theory-practice:theme') || '"pastel"');
+        var t = c === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'pastel') : c;
+        var ok = { pastel: 1, ivory: 1, night: 1, sage: 1, lavender: 1 };
+        document.documentElement.dataset.theme = ok[t] ? t : 'pastel';
+      } catch (e) {
+        document.documentElement.dataset.theme = 'pastel';
+      }
+    })();
+  </script>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
-  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="fonts.css" />
   <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="practice.css" />
-  <link rel="stylesheet" href="explain.css" />
 </head>
 <body>
+  <a class="skip-link" href="#app">דילוג לתוכן</a>
   <header class="topbar">
-    <h1>למידת תאוריה</h1>
-    <button id="switch-user" class="link-btn" type="button" hidden>החלפת שם</button>
+    <div class="topbar-title">למידת תאוריה</div>
+    <button id="open-settings" class="icon-btn" type="button" aria-label="הגדרות" hidden>⚙️</button>
   </header>
 
   <!-- Name picker: shown on first visit. No login, just a name. -->
   <section id="name-screen" class="screen" hidden>
-    <div class="card">
-      <h2>מי לומדת היום?</h2>
-      <p>בחרי שם כדי שההתקדמות שלך תישמר.</p>
-      <form id="name-form">
-        <input id="name-input" type="text" maxlength="30" placeholder="השם שלך" required />
-        <button type="submit" class="primary">בואי נתחיל</button>
-      </form>
+    <div class="hero">
+      <div class="hero-emoji" aria-hidden="true">🚦</div>
+      <h1>שלום! מי לומדת היום?</h1>
+      <p class="muted">בחרי שם, וההתקדמות שלך תישמר ותסונכרן.</p>
     </div>
+    <form id="name-form" class="stack">
+      <label class="sr-only" for="name-input">השם שלך</label>
+      <input id="name-input" class="field" type="text" maxlength="30" placeholder="השם שלך" autocomplete="given-name" required />
+      <button type="submit" class="primary">בואי נתחיל 🚗</button>
+    </form>
   </section>
 
   <main id="app" hidden>
-    <p id="loading" class="muted">טוען שאלות...</p>
-    <p id="load-error" class="feedback bad" hidden>לא הצלחנו לטעון את השאלות. בדקי את החיבור לאינטרנט ונסי שוב.</p>
+    <p id="loading" class="loading"><span class="spinner" aria-hidden="true"></span>טוענת שאלות...</p>
+    <p id="load-error" class="feedback bad" role="alert" hidden>לא הצלחנו לטעון את השאלות. בדקי את החיבור לאינטרנט ונסי שוב.</p>
 
     <!-- Shown when the chosen name is already saved from another device -->
     <div id="sync-banner" class="screen" hidden>
       <div class="card sync-card">
-        <h2>השם הזה כבר שמור במכשיר אחר</h2>
-        <p>כדי לחבר את ההתקדמות, הקלידי את קוד הסנכרון. הוא מופיע במסך ההתקדמות במכשיר הראשון.</p>
-        <form id="sync-form" class="jump-form">
-          <input id="sync-input" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" placeholder="קוד סנכרון, 8 תווים" required />
-          <button type="submit" class="primary small-btn">חיבור</button>
+        <h2>🔗 השם הזה כבר שמור במכשיר אחר</h2>
+        <p>כדי לחבר את ההתקדמות, הקלידי את קוד הסנכרון. הוא מופיע בהגדרות (⚙️) במכשיר הראשון.</p>
+        <form id="sync-form" class="row-form">
+          <label class="sr-only" for="sync-input">קוד סנכרון</label>
+          <input id="sync-input" class="field" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" placeholder="קוד סנכרון, 8 תווים" required />
+          <button type="submit" class="soft">חיבור</button>
         </form>
-        <p id="sync-msg" class="feedback bad" hidden></p>
-        <p class="muted small">עד שתחברי, ההתקדמות נשמרת רק במכשיר הזה. אם זה לא השם שלך, אפשר לבחור שם אחר בכפתור "החלפת שם" למעלה.</p>
+        <p id="sync-msg" class="feedback bad" role="alert" hidden></p>
+        <p class="muted small">עד שתחברי, ההתקדמות נשמרת רק במכשיר הזה. אם זה לא השם שלך, אפשר לבחור שם אחר בהגדרות.</p>
       </div>
     </div>
 
-    <!-- Learn: categories, in order -->
+    <!-- Home: greeting, today, readiness, a tip, and the topics to learn -->
     <section class="screen" data-screen="learn">
-      <div class="card">
-        <h2>לימוד</h2>
-        <p class="muted">בחרי נושא ולמדי את השאלות לפי הסדר.</p>
-        <div id="category-list" class="category-list"></div>
+      <h1 id="home-greeting" class="page-title"></h1>
+      <div id="today-card"></div>
+      <div id="readiness-card"></div>
+      <div id="idea-card"></div>
+      <div class="section-head">
+        <h2>📚 לימוד לפי נושא</h2>
       </div>
+      <p class="muted small">כל נושא לפי סדר השאלות במאגר.</p>
+      <div id="category-list" class="category-list"></div>
+      <div id="install-home"></div>
     </section>
 
     <!-- Practice: random questions with filters -->
     <section class="screen" data-screen="practice" hidden>
+      <h1 class="page-title">✏️ תרגול</h1>
       <div class="card">
-        <h2>תרגול</h2>
-        <form id="practice-form" class="practice-form">
+        <form id="practice-form" class="stack">
           <label>נושא
-            <select id="f-category"></select>
+            <select id="f-category" class="field"></select>
           </label>
           <label>סוג רישיון
-            <select id="f-licence"></select>
+            <select id="f-licence" class="field"></select>
           </label>
           <label>כמה שאלות
-            <select id="f-count">
+            <select id="f-count" class="field">
               <option value="10" selected>10</option>
               <option value="20">20</option>
               <option value="50">50</option>
             </select>
           </label>
-          <button type="submit" class="primary">התחלת תרגול</button>
+          <button type="submit" class="primary">▶ התחלת תרגול</button>
         </form>
         <p id="practice-msg" class="muted" hidden></p>
-
-        <h3 class="jump-title">פתיחת שאלה לפי מספר</h3>
-        <form id="jump-form" class="jump-form">
-          <input id="jump-input" type="number" min="1" max="1803" inputmode="numeric" placeholder="מספר השאלה, למשל 229" required />
-          <button type="submit" class="primary small-btn">פתיחה</button>
+      </div>
+      <div class="card">
+        <h2 class="card-title">🔢 פתיחת שאלה לפי מספר</h2>
+        <form id="jump-form" class="row-form">
+          <label class="sr-only" for="jump-input">מספר השאלה</label>
+          <input id="jump-input" class="field" type="number" min="1" max="1803" inputmode="numeric" placeholder="למשל 229" required />
+          <button type="submit" class="soft">פתיחה</button>
         </form>
         <p id="jump-msg" class="muted" hidden></p>
       </div>
@@ -92,88 +117,120 @@
 
     <!-- Review: mistakes and saved questions (Phase 5) -->
     <section class="screen" data-screen="review" hidden>
+      <h1 class="page-title">🔁 חזרה</h1>
       <div class="card">
-        <h2>הטעויות שלי</h2>
+        <h2 class="card-title">❌ הטעויות שלי</h2>
         <p class="muted small">כל שאלה שטעית בה נכנסת לכאן, מהלימוד, מהתרגול וממבחני הדמה. היא יוצאת מהרשימה אחרי שעונים עליה נכון פעמיים ברצף.</p>
-        <button id="review-mistakes-start" class="primary" type="button"></button>
-        <p id="review-mistakes-empty" class="feedback good" hidden>אין כרגע טעויות לחזור עליהן. כל הכבוד!</p>
-        <button id="review-mistakes-toggle" class="link-btn dark list-toggle" type="button" hidden></button>
+        <button id="review-mistakes-start" class="primary wide" type="button"></button>
+        <p id="review-mistakes-empty" class="feedback good" hidden>אין כרגע טעויות לחזור עליהן. כל הכבוד! 🎉</p>
+        <button id="review-mistakes-toggle" class="link-btn list-toggle" type="button" hidden></button>
         <ol id="review-mistakes-list" class="wrong-list" hidden></ol>
       </div>
-      <div class="card review-card">
-        <h2>שאלות שמורות</h2>
+      <div class="card">
+        <h2 class="card-title">⭐ שאלות שמורות</h2>
         <p class="muted small">אפשר לשמור כל שאלה בכפתור "שמירה" שליד השאלה, ולחזור אליה כאן.</p>
-        <button id="review-saved-start" class="primary" type="button"></button>
-        <p id="review-saved-empty" class="muted" hidden>עוד לא שמרת שאלות.</p>
-        <button id="review-saved-toggle" class="link-btn dark list-toggle" type="button" hidden></button>
+        <button id="review-saved-start" class="primary wide" type="button"></button>
+        <p id="review-saved-empty" class="empty-box" hidden>⭐<br />עוד לא שמרת שאלות</p>
+        <button id="review-saved-toggle" class="link-btn list-toggle" type="button" hidden></button>
         <ol id="review-saved-list" class="wrong-list" hidden></ol>
       </div>
     </section>
 
     <!-- Mock exam: setup and history (Phase 4) -->
     <section class="screen" data-screen="mock" hidden>
+      <h1 class="page-title">📝 מבחן דמה</h1>
       <div class="card">
-        <h2>מבחן דמה</h2>
-        <p>המבחן הרשמי מורכב מ-30 שאלות רב-ברירה, שנבחרות באקראי מתוך המאגר. זמן המבחן הוא 40 דקות, ועוברים עם 26 תשובות נכונות לפחות.</p>
-        <p class="muted small">במהלך המבחן לא רואים אם התשובה נכונה. ההסברים מופיעים בסיום, כמו במבחן האמיתי.</p>
-        <form id="mock-form" class="practice-form">
+        <div class="exam-facts">
+          <div><b>30</b><span>שאלות</span></div>
+          <div><b>40</b><span>דקות</span></div>
+          <div><b>26</b><span>לעבור</span></div>
+        </div>
+        <p class="muted small">כמו המבחן הרשמי: שאלות באקראי מתוך המאגר, ובלי לראות אם צדקת עד הסוף. ההסברים מופיעים בסיום.</p>
+        <form id="mock-form" class="stack">
           <label>סוג רישיון
-            <select id="f-mock-licence"></select>
+            <select id="f-mock-licence" class="field"></select>
           </label>
-          <button type="submit" class="primary">התחלת מבחן דמה</button>
+          <button type="submit" class="primary">▶ התחלת מבחן דמה</button>
         </form>
         <p id="mock-msg" class="muted" hidden></p>
-        <h3 class="jump-title">המבחנים שלך</h3>
-        <div id="mock-history"></div>
       </div>
+      <div class="section-head"><h2>המבחנים שלך</h2></div>
+      <div id="mock-history" class="list"></div>
     </section>
 
     <!-- Mock exam: running exam and results (Phase 4) -->
     <section class="screen" data-screen="exam" hidden>
       <div id="exam-question-view" class="card quiz">
         <div class="quiz-top">
-          <span id="exam-meta" class="muted"></span>
+          <span id="exam-meta" class="muted small"></span>
           <span class="top-actions">
             <button id="exam-save" class="save-btn" type="button" hidden>☆ שמירה</button>
-            <span id="exam-clock" class="clock"></span>
+            <span id="exam-clock" class="clock" role="timer" aria-label="זמן שנשאר"></span>
           </span>
         </div>
         <div class="bar"><div id="exam-bar" class="bar-fill"></div></div>
         <img id="exam-image" class="quiz-image" alt="תמונה של השאלה" hidden />
-        <h3 id="exam-question"></h3>
+        <h2 id="exam-question" class="question"></h2>
         <div id="exam-options" class="options"></div>
-        <p id="exam-review-status" class="feedback" hidden></p>
+        <p id="exam-review-status" class="feedback" aria-live="polite" hidden></p>
         <div id="exam-review-explain" class="explain" hidden></div>
         <button id="exam-next" class="primary next" type="button">הבאה</button>
-        <button id="exam-finish" class="link-btn dark exam-finish" type="button">סיום המבחן עכשיו</button>
+        <button id="exam-finish" class="link-btn exam-finish" type="button">סיום המבחן עכשיו</button>
         <div id="exam-review-nav" class="review-nav" hidden>
-          <button id="exam-prev" class="primary" type="button">הקודמת</button>
+          <button id="exam-prev" class="soft" type="button">→ הקודמת</button>
           <button id="exam-rnext" class="primary" type="button">הבאה</button>
         </div>
-        <button id="exam-review-back" class="link-btn dark exam-finish" type="button" hidden>חזרה לתוצאות</button>
+        <button id="exam-review-back" class="link-btn exam-finish" type="button" hidden>חזרה לתוצאות</button>
       </div>
       <div id="exam-result-view" class="card" hidden>
-        <h2>תוצאות המבחן</h2>
+        <h2 class="card-title">תוצאות המבחן</h2>
         <p id="exam-result-score" class="result-score"></p>
-        <p id="exam-result-msg" class="feedback" hidden></p>
+        <p id="exam-result-msg" class="feedback" aria-live="polite" hidden></p>
         <div class="review-actions">
           <button id="exam-review-wrong" class="primary" type="button">מעבר על הטעויות</button>
-          <button id="exam-review-all" class="primary secondary" type="button">מעבר על כל השאלות</button>
+          <button id="exam-review-all" class="ghost" type="button">מעבר על כל השאלות</button>
         </div>
-        <h3 id="exam-wrong-title" class="jump-title"></h3>
+        <h3 id="exam-wrong-title" class="sub-title"></h3>
         <ol id="exam-wrong" class="wrong-list"></ol>
-        <button id="exam-back" class="primary next" type="button">חזרה למבחני הדמה</button>
+        <button id="exam-back" class="soft next" type="button">חזרה למבחני הדמה</button>
       </div>
     </section>
 
-    <!-- Progress: encouragement and stats -->
+    <!-- Progress: stats per topic, mock exams -->
     <section class="screen" data-screen="progress" hidden>
+      <h1 class="page-title">📈 התקדמות</h1>
+      <p id="greeting" class="muted"></p>
+      <div id="progress-body"></div>
+    </section>
+
+    <!-- Settings: name, daily goal, theme, sync code, install -->
+    <section class="screen" data-screen="settings" hidden>
+      <h1 class="page-title">⚙️ הגדרות</h1>
       <div class="card">
-        <h2>התקדמות</h2>
-        <p id="greeting"></p>
-        <div id="progress-body"></div>
+        <h2 class="card-title">🎯 יעד יומי</h2>
+        <label class="sr-only" for="goal-select">כמה שאלות ביום</label>
+        <select id="goal-select" class="field">
+          <option value="10">10 שאלות ביום</option>
+          <option value="20">20 שאלות ביום</option>
+          <option value="30">30 שאלות ביום</option>
+          <option value="50">50 שאלות ביום</option>
+        </select>
+        <p class="muted small">גם מעט כל יום עדיף על הרבה פעם בשבוע.</p>
+      </div>
+      <div class="card">
+        <h2 class="card-title">🎨 עיצוב</h2>
+        <div id="theme-picker" class="theme-grid"></div>
+        <p class="muted small">נשמר בטלפון הזה.</p>
+      </div>
+      <div class="card">
+        <h2 class="card-title">☁️ סנכרון</h2>
         <div id="sync-info" class="sync-info"></div>
-        <p id="app-version" class="muted small"></p>
+      </div>
+      <div id="install-settings"></div>
+      <div class="card">
+        <p id="settings-name" class="muted small"></p>
+        <button id="switch-user" class="ghost wide" type="button">החלפת שם</button>
+        <p id="app-version" class="muted small center"></p>
       </div>
     </section>
 
@@ -181,22 +238,22 @@
     <section class="screen" data-screen="quiz" hidden>
       <div class="card quiz">
         <div class="quiz-top">
-          <span id="quiz-meta" class="muted"></span>
+          <span id="quiz-meta" class="muted small"></span>
           <span class="top-actions">
             <button id="quiz-save" class="save-btn" type="button">☆ שמירה</button>
-            <button id="quiz-exit" class="link-btn dark" type="button">יציאה</button>
+            <button id="quiz-exit" class="link-btn" type="button">יציאה</button>
           </span>
         </div>
         <div class="bar"><div id="quiz-bar" class="bar-fill"></div></div>
         <img id="quiz-image" class="quiz-image" alt="תמונה של השאלה" hidden />
-        <h3 id="quiz-question"></h3>
+        <h2 id="quiz-question" class="question"></h2>
         <div id="quiz-options" class="options"></div>
-        <p id="quiz-feedback" class="feedback" hidden></p>
+        <p id="quiz-feedback" class="feedback" aria-live="polite" hidden></p>
         <div id="quiz-explain" class="explain" hidden>
-          <p class="explain-title">למה?</p>
+          <p class="explain-title">💡 למה?</p>
           <p id="explain-summary"></p>
           <p id="explain-choice" class="explain-choice" hidden></p>
-          <button id="explain-all" class="link-btn dark" type="button" hidden>הצגת הסבר לכל התשובות</button>
+          <button id="explain-all" class="link-btn" type="button" hidden>הצגת הסבר לכל התשובות</button>
           <ol id="explain-options" class="explain-options" hidden></ol>
         </div>
         <button id="quiz-next" class="primary next" type="button" hidden>הבאה</button>
@@ -205,12 +262,14 @@
     </section>
   </main>
 
-  <nav class="tabbar" id="tabbar" hidden>
-    <button type="button" data-tab="learn" class="active">לימוד</button>
-    <button type="button" data-tab="practice">תרגול</button>
-    <button type="button" data-tab="review">חזרה</button>
-    <button type="button" data-tab="mock">מבחן דמה</button>
-    <button type="button" data-tab="progress">התקדמות</button>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <nav class="tabbar" id="tabbar" aria-label="ניווט ראשי" hidden>
+    <button type="button" data-tab="learn" class="active"><span class="tab-icon" aria-hidden="true">🏠</span><span>בית</span></button>
+    <button type="button" data-tab="practice"><span class="tab-icon" aria-hidden="true">✏️</span><span>תרגול</span></button>
+    <button type="button" data-tab="review"><span class="tab-icon" aria-hidden="true">🔁</span><span>חזרה</span></button>
+    <button type="button" data-tab="mock"><span class="tab-icon" aria-hidden="true">📝</span><span>מבחן דמה</span></button>
+    <button type="button" data-tab="progress"><span class="tab-icon" aria-hidden="true">📈</span><span>התקדמות</span></button>
   </nav>
 
   <script src="config.js"></script>

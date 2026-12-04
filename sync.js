@@ -145,7 +145,7 @@ const Sync = {
 
 // Merges two progress copies (this device and the cloud) without losing answers.
 function mergeProgress(a, b) {
-  const out = { answers: {}, days: [], exams: [], bookmarks: {} };
+  const out = { answers: {}, days: [], exams: [], bookmarks: {}, daily: {}, settings: {} };
 
   const answers = { ...(b.answers || {}) };
   Object.entries(a.answers || {}).forEach(([id, x]) => {
@@ -169,6 +169,18 @@ function mergeProgress(a, b) {
     if (!y || (x.t || 0) >= (y.t || 0)) marks[id] = x;
   });
   out.bookmarks = marks;
+
+  // Questions answered per day: each device counts its own, so keep the larger count.
+  const daily = { ...(b.daily || {}) };
+  Object.entries(a.daily || {}).forEach(([day, n]) => {
+    daily[day] = Math.max(daily[day] || 0, n || 0);
+  });
+  out.daily = daily;
+
+  // Settings (the daily goal): the later change wins.
+  const sa = a.settings || {};
+  const sb = b.settings || {};
+  out.settings = (sa.t || 0) >= (sb.t || 0) ? { ...sa } : { ...sb };
 
   return out;
 }

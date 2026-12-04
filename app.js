@@ -1,9 +1,17 @@
-// Theory app: name pick (no login), tabs, learn and practice sessions, mock exam,
-// mistakes and saved questions, progress. Questions come from questions.json.
-// Progress is saved on the device and synced to Supabase (see sync.js).
+// Theory app: name pick (no login), home with a daily goal, learn and practice sessions,
+// mock exam, mistakes and saved questions, progress, settings (goal, theme, sync code).
+// Questions come from questions.json. Progress is saved on the device and synced to
+// Supabase (see sync.js). The look follows the keyboard app.
 
 const NAME_KEY = 'theory-practice:name';
 const LETTERS = ['א', 'ב', 'ג', 'ד'];
+const DEFAULT_GOAL = 20;
+const CATEGORY_ICONS = {
+  'חוקי התנועה': '🚦',
+  'תמרורים': '⛔',
+  'בטיחות': '🦺',
+  'הכרת הרכב': '🔧',
+};
 const LICENCE_NAMES = {
   A: 'אופנוע (A)',
   B: 'רכב פרטי (B)',
@@ -22,6 +30,7 @@ const app = $('app');
 const tabbar = $('tabbar');
 const switchUser = $('switch-user');
 const greeting = $('greeting');
+const openSettings = $('open-settings');
 const loading = $('loading');
 const loadError = $('load-error');
 
@@ -68,11 +77,11 @@ tabbar.addEventListener('click', (e) => {
 function enterApp(name) {
   currentName = name;
   Sync.start(name);
-  greeting.textContent = `שלום ${name}, כל יום קצת תרגול עושה הבדל.`;
+  greeting.textContent = `${name}, כל יום קצת תרגול עושה הבדל.`;
   nameScreen.hidden = true;
   app.hidden = false;
   tabbar.hidden = false;
-  switchUser.hidden = false;
+  openSettings.hidden = false;
   if (!restoreView(name)) {
     renderLearn();
     showScreen('learn');
@@ -83,7 +92,7 @@ function showNamePicker() {
   currentName = null;
   app.hidden = true;
   tabbar.hidden = true;
-  switchUser.hidden = true;
+  openSettings.hidden = true;
   nameScreen.hidden = false;
   nameInput.focus();
 }
@@ -95,6 +104,8 @@ nameForm.addEventListener('submit', (e) => {
   localStorage.setItem(NAME_KEY, name);
   enterApp(name);
 });
+
+openSettings.addEventListener('click', () => goToTab('settings'));
 
 switchUser.addEventListener('click', () => {
   if (Sync.timer) Sync.push(true);
@@ -112,7 +123,7 @@ function progressKey() {
 }
 
 function emptyProgress() {
-  return { answers: {}, days: [], exams: [], bookmarks: {} };
+  return { answers: {}, days: [], exams: [], bookmarks: {}, daily: {}, settings: {} };
 }
 
 function loadProgress() {
@@ -124,6 +135,8 @@ function loadProgress() {
       days: p.days || [],
       exams: p.exams || [],
       bookmarks: p.bookmarks || {},
+      daily: p.daily || {},
+      settings: p.settings || {},
     };
   } catch (e) {
     return emptyProgress();
@@ -157,8 +170,38 @@ function recordAnswer(id, ok) {
   else a.review = false;
   p.answers[id] = a;
   const today = todayKey();
-  if (!p.days.includes(today)) p.days.push(today);
+  const newDay = !p.days.includes(today);
+  if (newDay) p.days.push(today);
+  const goal = getGoal(p);
+  const before = p.daily[today] || 0;
+  p.daily[today] = before + 1;
   saveProgress(p);
+
+  // Small celebrations: the daily goal, and a streak that grows today.
+  if (before < goal && before + 1 >= goal) {
+    showToast(`🎉 הגעת ליעד של היום: ${goal} שאלות!`);
+  } else if (newDay) {
+    const streak = currentStreak(p.days);
+    if (streak >= 2) showToast(`🔥 ${streak} ימים ברצף! ממשיכות.`);
+  }
+}
+
+function getGoal(p = loadProgress()) {
+  const g = p.settings && Number(p.settings.goal);
+  return g > 0 ? g : DEFAULT_GOAL;
+}
+
+function todayCount(p = loadProgress()) {
+  return p.daily[todayKey()] || 0;
+}
+
+let toastTimer = null;
+function showToast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
 }
 
 // Older saves have no review flag: a question whose last answer was wrong counts as a mistake.
@@ -250,41 +293,497 @@ function answeredCount(ids) {
   return ids.filter((id) => p.answers[id]).length;
 }
 
-// ---------- Learn ----------
+// ---------- Home: greeting, today, readiness, a tip, topics (Phase 6) ----------
+
+const CHEER_RIGHT = ['מצוין! 👏', 'נכון מאוד!', 'יפה! ✨', 'בדיוק כך!', 'כל הכבוד!', 'את שולטת בזה! 💪', 'תשובה נכונה ✓'];
+const CHEER_WRONG = [
+  'לא נורא, ככה לומדים.',
+  'טעות היא חלק מהלמידה. השאלה נשמרה לחזרה.',
+  'כמעט! בפעם הבאה זה יישב.',
+  'זה בסדר. ההסבר למטה יעזור לזכור 👇',
+  'עכשיו את כבר יודעת את התשובה.',
+];
+const DAY_LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש'];
+
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function el(tag, className, text) {
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+function timeGreeting() {
+  const h = new Date().getHours();
+  if (h < 5) return 'לילה טוב';
+  if (h < 12) return 'בוקר טוב';
+  if (h < 17) return 'צהריים טובים';
+  if (h < 21) return 'ערב טוב';
+  return 'לילה טוב';
+}
+
+// The pool for licence B: the daily practice, readiness and coverage use it.
+function poolB() {
+  return questions.filter((q) => q.licences.includes('B')).map((q) => q.id);
+}
+
+function firstUnseenIndex(ids, p) {
+  const i = ids.findIndex((id) => !p.answers[id]);
+  return i < 0 ? 0 : i;
+}
+
+// A ring of today's questions against the goal (same idea as the keyboard app's ring).
+function goalRing(done, goal, size = 64) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const frac = Math.min(1, done / goal);
+  const full = frac >= 1;
+  const r = 40;
+  const c = 2 * Math.PI * r;
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('width', size);
+  svg.setAttribute('height', size);
+  svg.setAttribute('class', 'ring');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', `${done} מתוך ${goal} שאלות היום`);
+  const back = document.createElementNS(ns, 'circle');
+  back.setAttribute('cx', 50); back.setAttribute('cy', 50); back.setAttribute('r', r);
+  back.setAttribute('fill', 'none'); back.setAttribute('stroke', 'var(--accent-soft)'); back.setAttribute('stroke-width', 11);
+  const arc = document.createElementNS(ns, 'circle');
+  arc.setAttribute('cx', 50); arc.setAttribute('cy', 50); arc.setAttribute('r', r);
+  arc.setAttribute('fill', 'none');
+  arc.setAttribute('stroke', full ? 'var(--good)' : 'var(--accent)');
+  arc.setAttribute('stroke-width', 11);
+  arc.setAttribute('stroke-linecap', 'round');
+  arc.setAttribute('stroke-dasharray', `${c * frac} ${c}`);
+  arc.setAttribute('transform', 'rotate(-90 50 50)');
+  const t1 = document.createElementNS(ns, 'text');
+  t1.setAttribute('x', 50); t1.setAttribute('y', full ? 58 : 52);
+  t1.setAttribute('text-anchor', 'middle');
+  t1.setAttribute('font-size', full ? 30 : 24);
+  t1.setAttribute('font-weight', 800);
+  t1.setAttribute('fill', full ? 'var(--good)' : 'var(--foreground)');
+  t1.textContent = full ? '✓' : String(done);
+  svg.append(back, arc, t1);
+  if (!full) {
+    const t2 = document.createElementNS(ns, 'text');
+    t2.setAttribute('x', 50); t2.setAttribute('y', 70);
+    t2.setAttribute('text-anchor', 'middle');
+    t2.setAttribute('font-size', 12);
+    t2.setAttribute('fill', 'var(--muted)');
+    t2.textContent = `/ ${goal}`;
+    svg.appendChild(t2);
+  }
+  return svg;
+}
+
+// Bars for the last 7 days, oldest on the left (like the keyboard app).
+function dayBars(p, goal) {
+  const wrap = el('div', 'day-bars');
+  wrap.dir = 'ltr';
+  wrap.setAttribute('aria-hidden', 'true');
+  const days = new Set(p.days);
+  const counts = [];
+  for (let back = 6; back >= 0; back -= 1) {
+    const d = new Date();
+    d.setDate(d.getDate() - back);
+    const key = todayKey(d);
+    // Days studied before daily counts were kept show as a small bar.
+    let n = p.daily[key];
+    if (n === undefined) n = days.has(key) ? Math.ceil(goal * 0.2) : 0;
+    counts.push({ key, n, letter: DAY_LETTERS[d.getDay()], today: back === 0 });
+  }
+  const max = Math.max(goal, ...counts.map((x) => x.n));
+  counts.forEach((x) => {
+    const col = el('div', 'day-bar');
+    const bar = el('i', x.n >= goal ? 'full' : x.n ? 'some' : '');
+    bar.style.height = `${Math.max(4, (x.n / max) * 28)}px`;
+    const lbl = el('span', x.today ? 'today' : '', x.letter);
+    col.append(bar, lbl);
+    wrap.appendChild(col);
+  });
+  return wrap;
+}
+
+function readiness(p) {
+  const recent = p.exams.slice(-3);
+  const pool = poolB();
+  const seen = pool.filter((id) => p.answers[id]).length;
+  const coverage = pool.length ? Math.round((seen / pool.length) * 100) : 0;
+  if (!recent.length) return { pct: null, coverage, seen, total: pool.length, exams: 0 };
+  const avg = recent.reduce((sum, r) => sum + r.score / r.total, 0) / recent.length;
+  const pct = Math.round(avg * 100);
+  const ready = pct >= Math.ceil((EXAM_PASS / EXAM_COUNT) * 100) && recent[recent.length - 1].passed;
+  return { pct, ready, coverage, seen, total: pool.length, exams: recent.length };
+}
+
+// Daily practice: a few mistakes first, then new questions, then ones to refresh. Licence B.
+function dailyIds(count) {
+  const p = loadProgress();
+  const pool = poolB();
+  const poolSet = new Set(pool);
+  const mistakes = shuffle(mistakeIds().filter((id) => poolSet.has(id))).slice(0, Math.ceil(count / 3));
+  const used = new Set(mistakes);
+  const unseen = shuffle(pool.filter((id) => !p.answers[id] && !used.has(id)));
+  const rest = shuffle(pool.filter((id) => p.answers[id] && !used.has(id)));
+  return [...mistakes, ...unseen, ...rest].slice(0, count);
+}
+
+function startDaily() {
+  const p = loadProgress();
+  const goal = getGoal(p);
+  const left = goal - todayCount(p);
+  const count = left > 0 ? Math.max(5, left) : 10;
+  startSession(dailyIds(count), 'תרגול יומי', 'learn');
+}
 
 function renderLearn() {
+  const p = loadProgress();
+  const goal = getGoal(p);
+  const done = todayCount(p);
+  const streak = currentStreak(p.days);
+  $('home-greeting').textContent = `${timeGreeting()}, ${currentName} 🚗`;
+
+  // Today: the big button, the ring, the streak and the week.
+  const today = $('today-card');
+  today.textContent = '';
+  const cta = el('button', 'today-cta');
+  cta.type = 'button';
+  const reached = done >= goal;
+  cta.append(
+    el('span', 'cta-icon', reached ? '✨' : '▶'),
+    el('span', 'cta-title', reached ? 'עוד 10 שאלות' : 'תרגול יומי'),
+    el('span', 'cta-sub', reached
+      ? 'היעד של היום הושג 🎉 אפשר להמשיך'
+      : done
+        ? `עוד ${goal - done} שאלות עד היעד של היום`
+        : `${goal} שאלות, כמה דקות ביום`),
+  );
+  cta.addEventListener('click', startDaily);
+
+  const stats = el('button', 'today-stats');
+  stats.type = 'button';
+  stats.setAttribute('aria-label', 'פתיחת מסך ההתקדמות');
+  stats.style.border = 'none';
+  stats.style.width = '100%';
+  stats.style.textAlign = 'start';
+  stats.style.color = 'inherit';
+  stats.style.font = 'inherit';
+  stats.appendChild(goalRing(done, goal));
+  const txt = el('div', 'today-text');
+  const line = el('div', 'today-line');
+  line.append(
+    el('span', '', done ? `${done} שאלות היום` : 'עוד לא היום'),
+    el('span', 'small', streak ? `🔥 ${streak} ${streak === 1 ? 'יום' : 'ימים'}` : ''),
+  );
+  txt.append(line, dayBars(p, goal));
+  stats.appendChild(txt);
+  stats.addEventListener('click', () => goToTab('progress'));
+  today.append(cta, stats);
+
+  renderReadiness(p);
+  renderIdea(p);
+  renderCategories(p);
+  renderInstall($('install-home'), true);
+}
+
+function renderReadiness(p) {
+  const box = $('readiness-card');
+  box.textContent = '';
+  const r = readiness(p);
+  const card = el('div', 'card readiness');
+  const head = el('div', 'readiness-head');
+  head.appendChild(el('b', '', '🎯 מוכנות למבחן'));
+  if (r.pct === null) {
+    card.appendChild(head);
+    card.appendChild(el('p', 'muted small', 'מבחן דמה אחד יראה לך איפה את עומדת. אפשר גם בלי להתכונן.'));
+    const go = el('button', 'soft', '📝 למבחן דמה');
+    go.type = 'button';
+    go.addEventListener('click', () => goToTab('mock'));
+    card.appendChild(go);
+  } else {
+    head.appendChild(el('span', `readiness-pct${r.ready ? ' ready' : ''}`, `${r.pct}%`));
+    card.appendChild(head);
+    const meter = el('div', 'meter');
+    meter.setAttribute('role', 'img');
+    meter.setAttribute('aria-label', `ממוצע ${r.pct}% במבחני הדמה האחרונים, מעבר ב-87%`);
+    const fill = el('i', r.ready ? 'ready' : '');
+    fill.style.width = `${Math.min(100, r.pct)}%`;
+    const passLine = el('span', 'pass-line');
+    passLine.style.insetInlineStart = `${Math.round((EXAM_PASS / EXAM_COUNT) * 100)}%`;
+    meter.append(fill, passLine);
+    card.appendChild(meter);
+    let msg;
+    if (r.ready) msg = 'את מוכנה למבחן! ממוצע מעל ציון המעבר במבחני הדמה האחרונים.';
+    else if (r.pct >= 75) msg = 'כמעט שם. עוד כמה מבחני דמה וחזרה על הטעויות.';
+    else msg = 'בדרך הנכונה. תרגול יומי וחזרה על הטעויות יעלו את הציון.';
+    card.appendChild(el('p', 'small', msg));
+    card.appendChild(el('p', 'muted small', `לפי ${r.exams === 1 ? 'מבחן הדמה האחרון' : `${r.exams} מבחני הדמה האחרונים`}. הקו מסמן את ציון המעבר (26 מתוך 30).`));
+  }
+  card.appendChild(el('p', 'muted small', `לרישיון B: ראית ${r.seen} מתוך ${r.total} שאלות (${r.coverage}%)`));
+  box.appendChild(card);
+}
+
+// One tip for today, picked from what would help most right now.
+function renderIdea(p) {
+  const box = $('idea-card');
+  box.textContent = '';
+  const idea = chooseIdea(p);
+  if (!idea) return;
+  const b = el('button', 'idea');
+  b.type = 'button';
+  const text = el('div', 'idea-text');
+  text.append(el('div', 'idea-title', idea.title), el('div', 'idea-sub', idea.sub));
+  b.append(el('span', 'idea-icon', idea.icon), text, el('span', 'idea-go', 'קדימה ▶'));
+  b.addEventListener('click', idea.go);
+  box.appendChild(b);
+}
+
+function chooseIdea(p) {
+  const mistakes = mistakeIds();
+  if (mistakes.length >= 3) {
+    return {
+      icon: '🔁',
+      title: `חזרה על ${mistakes.length} טעויות`,
+      sub: 'שאלות שטעית בהן מחכות לך. שתי תשובות נכונות ברצף, והן יוצאות מהרשימה.',
+      go: () => startSession(shuffle(mistakes).slice(0, 15), 'הטעויות שלי', 'review'),
+    };
+  }
+  // The weakest topic, once there are enough answers to tell.
+  const stats = categories.map((cat) => {
+    let seen = 0;
+    let correct = 0;
+    let distinct = 0;
+    cat.ids.forEach((id) => {
+      const a = p.answers[id];
+      if (!a) return;
+      distinct += 1;
+      seen += a.seen;
+      correct += a.correct;
+    });
+    return { cat, distinct, acc: seen ? correct / seen : 1, coverage: distinct / cat.ids.length };
+  });
+  const weak = stats.filter((x) => x.distinct >= 15 && x.acc < 0.8).sort((a, b) => a.acc - b.acc)[0];
+  if (weak) {
+    const ids = weak.cat.ids.filter((id) => byId.get(id).licences.includes('B'));
+    return {
+      icon: CATEGORY_ICONS[weak.cat.name] || '💡',
+      title: `לחזק את ${weak.cat.name}`,
+      sub: `דיוק של ${Math.round(weak.acc * 100)}% בנושא הזה. 10 שאלות ממנו יעזרו.`,
+      go: () => startSession(shuffle(ids).slice(0, 10), weak.cat.name, 'practice'),
+    };
+  }
+  const answered = Object.keys(p.answers).length;
+  const lastExam = p.exams[p.exams.length - 1];
+  const daysSinceExam = lastExam ? (Date.now() - new Date(lastExam.at).getTime()) / 86400000 : Infinity;
+  if (answered >= 80 && daysSinceExam > 3) {
+    return {
+      icon: '📝',
+      title: 'הגיע הזמן למבחן דמה',
+      sub: lastExam ? 'עברו כמה ימים מהמבחן האחרון. בואי נראה כמה התקדמת.' : 'כבר ענית על הרבה שאלות. מבחן יראה איפה את עומדת.',
+      go: () => goToTab('mock'),
+    };
+  }
+  const least = stats.slice().sort((a, b) => a.coverage - b.coverage)[0];
+  if (least && least.coverage < 1) {
+    const ids = [...least.cat.ids].sort((a, b) => a - b);
+    return {
+      icon: CATEGORY_ICONS[least.cat.name] || '📚',
+      title: `להמשיך ללמוד ${least.cat.name}`,
+      sub: `ראית ${Math.round(least.coverage * 100)}% מהשאלות בנושא הזה. ממשיכים מאיפה שעצרת.`,
+      go: () => startSession(ids, least.cat.name, 'learn', firstUnseenIndex(ids, p)),
+    };
+  }
+  return null;
+}
+
+function renderCategories(p) {
   const list = $('category-list');
   list.textContent = '';
   categories.forEach((cat) => {
-    const row = document.createElement('div');
-    row.className = 'category-row';
-
-    const info = document.createElement('div');
-    const title = document.createElement('strong');
-    title.textContent = cat.name;
-    const sub = document.createElement('div');
-    sub.className = 'muted small';
-    sub.textContent = `${answeredCount(cat.ids)} מתוך ${cat.ids.length} שאלות נלמדו`;
-    info.append(title, sub);
-
-    const bar = document.createElement('div');
-    bar.className = 'bar';
-    const fill = document.createElement('div');
-    fill.className = 'bar-fill';
-    fill.style.width = `${(answeredCount(cat.ids) / cat.ids.length) * 100}%`;
-    bar.appendChild(fill);
-
-    const btn = document.createElement('button');
+    const ids = [...cat.ids].sort((a, b) => a - b);
+    const done = ids.filter((id) => p.answers[id]).length;
+    const row = el('div', 'category-row');
+    const icon = el('span', 'cat-icon', CATEGORY_ICONS[cat.name] || '📚');
+    icon.setAttribute('aria-hidden', 'true');
+    const info = el('div');
+    info.append(el('strong', '', cat.name), el('div', 'muted small', `${done} מתוך ${ids.length} שאלות`));
+    const btn = el('button', 'soft', done === 0 ? 'להתחיל' : done >= ids.length ? 'שוב' : 'להמשיך');
     btn.type = 'button';
-    btn.className = 'primary small-btn';
-    btn.textContent = 'ללמוד';
+    btn.setAttribute('aria-label', `${btn.textContent}: ${cat.name}`);
     btn.addEventListener('click', () => {
-      startSession([...cat.ids].sort((a, b) => a - b), cat.name, 'learn');
+      const start = done >= ids.length ? 0 : firstUnseenIndex(ids, p);
+      startSession(ids, cat.name, 'learn', start);
     });
-
-    row.append(info, bar, btn);
+    const bar = el('div', 'bar');
+    const fill = el('div', 'bar-fill');
+    fill.style.width = `${(done / ids.length) * 100}%`;
+    bar.appendChild(fill);
+    row.append(icon, info, btn, bar);
     list.appendChild(row);
   });
+}
+
+// ---------- Settings: goal, theme, sync, install (Phase 6 and 7) ----------
+
+const THEME_KEY = 'theory-practice:theme';
+const THEMES = [
+  { id: 'pastel', he: 'פסטל רך', about: 'ורוד ומנטה, אותיות עגולות', swatch: ['#fff6f4', '#ffffff', '#c9466e', '#2e8c79'], bar: '#fff6f4' },
+  { id: 'ivory', he: 'שנהב', about: 'חם ורגוע, כותרות קלאסיות', swatch: ['#faf6ef', '#ffffff', '#7b3f2a', '#b8892d'], bar: '#faf6ef' },
+  { id: 'night', he: 'לילה', about: 'כהה עם זהב, נעים בערב', swatch: ['#14121c', '#211d2e', '#e2b04a', '#4fc1b0'], bar: '#14121c' },
+  { id: 'sage', he: 'מרווה', about: 'ירוקים רגועים ללמידה', swatch: ['#f3f5ef', '#ffffff', '#3f7a5a', '#cf7a4f'], bar: '#f3f5ef' },
+  { id: 'lavender', he: 'לבנדר', about: 'סגול ותכלת', swatch: ['#f7f5fb', '#ffffff', '#5b3fa0', '#14a39a'], bar: '#f7f5fb' },
+  { id: 'auto', he: 'אוטומטי', about: 'פסטל ביום, לילה כשהטלפון במצב כהה', swatch: ['#fff6f4', '#14121c', '#c9466e', '#e2b04a'], bar: '#fff6f4' },
+];
+
+function getThemeChoice() {
+  try {
+    const v = JSON.parse(localStorage.getItem(THEME_KEY) || '"pastel"');
+    return THEMES.some((t) => t.id === v) ? v : 'pastel';
+  } catch (e) {
+    return 'pastel';
+  }
+}
+
+function applyTheme(choice) {
+  const dark = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  const id = choice === 'auto' ? (dark ? 'night' : 'pastel') : choice;
+  document.documentElement.dataset.theme = id;
+  const bar = (THEMES.find((t) => t.id === id) || THEMES[0]).bar;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', bar));
+}
+
+function setThemeChoice(choice) {
+  try {
+    localStorage.setItem(THEME_KEY, JSON.stringify(choice));
+  } catch (e) { /* still applied for now */ }
+  applyTheme(choice);
+}
+
+try {
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (getThemeChoice() === 'auto') applyTheme('auto');
+  });
+} catch (e) { /* older browsers: "auto" follows the phone on the next open */ }
+applyTheme(getThemeChoice());
+
+function renderThemePicker() {
+  const grid = $('theme-picker');
+  grid.textContent = '';
+  const choice = getThemeChoice();
+  THEMES.forEach((t) => {
+    const [bg, card, accent, accent2] = t.swatch;
+    const b = el('button', 'theme-btn');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', choice === t.id ? 'true' : 'false');
+    const sw = el('div', 'theme-swatch');
+    sw.style.background = t.id === 'auto' ? `linear-gradient(135deg, ${bg} 50%, ${card} 50%)` : bg;
+    const l1 = el('div', 's-line'); l1.style.background = accent;
+    const l2 = el('div', 's-btn'); l2.style.background = accent;
+    const row = el('div', 's-row');
+    const c = el('div', 's-card'); c.style.background = t.id === 'auto' ? '#211d2e' : card;
+    const d = el('div', 's-dot'); d.style.background = accent2;
+    row.append(c, d);
+    sw.append(l1, l2, row);
+    const name = el('div', 'theme-name');
+    const title = el('b');
+    title.append(el('span', '', t.he));
+    if (choice === t.id) title.append(el('span', '', '✓'));
+    name.append(title, el('span', '', t.about));
+    b.append(sw, name);
+    b.addEventListener('click', () => {
+      setThemeChoice(t.id);
+      renderThemePicker();
+    });
+    grid.appendChild(b);
+  });
+}
+
+function renderSettings() {
+  const p = loadProgress();
+  $('goal-select').value = String(getGoal(p));
+  renderThemePicker();
+  renderSyncInfo();
+  renderInstall($('install-settings'), false);
+  $('settings-name').textContent = `מחוברת בשם: ${currentName}`;
+  $('app-version').textContent = `גרסה: ${window.THEORY_CONFIG.appVersion}`;
+}
+
+$('goal-select').addEventListener('change', () => {
+  const p = loadProgress();
+  p.settings = { ...p.settings, goal: Number($('goal-select').value), t: Date.now() };
+  saveProgress(p);
+  showToast(`🎯 היעד היומי: ${p.settings.goal} שאלות`);
+});
+
+// ---------- Add to home screen (Phase 7) ----------
+// Android Chrome offers a prompt; on iPhone it is done from Safari's share menu.
+
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  if (currentName) renderInstall($('install-home'), true);
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  if (currentName) renderInstall($('install-home'), true);
+});
+
+function isInstalled() {
+  return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+}
+
+function isIos() {
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod/.test(ua) || (ua.includes('Macintosh') && navigator.maxTouchPoints > 1);
+}
+
+const INSTALL_HIDE_KEY = 'theory-practice:install-hidden';
+
+function renderInstall(box, compact) {
+  if (!box) return;
+  box.textContent = '';
+  if (isInstalled()) {
+    if (!compact) box.appendChild(el('p', 'muted small center', 'האפליקציה מותקנת במסך הבית ✓'));
+    return;
+  }
+  if (compact && localStorage.getItem(INSTALL_HIDE_KEY)) return;
+  const card = el('div', 'card');
+  card.appendChild(el('h2', 'card-title', '📲 הוספה למסך הבית'));
+  if (isIos()) {
+    const ol = el('ol', 'install-steps');
+    ['לפתוח את הדף ב-Safari', 'ללחוץ על כפתור השיתוף ⬆️ בתחתית המסך', 'לבחור "הוספה למסך הבית" ואז "הוספה"']
+      .forEach((t) => ol.appendChild(el('li', '', t)));
+    card.appendChild(ol);
+  } else if (installPrompt) {
+    const b = el('button', 'primary wide', 'התקנת האפליקציה');
+    b.type = 'button';
+    b.addEventListener('click', async () => {
+      const evt = installPrompt;
+      installPrompt = null;
+      await evt.prompt();
+      try { await evt.userChoice; } catch (e) { /* closed */ }
+      renderInstall(box, compact);
+    });
+    card.appendChild(b);
+  } else {
+    card.appendChild(el('p', 'muted small', 'בתפריט של Chrome (⋮) לבחור "הוספה למסך הבית" או "התקנת אפליקציה".'));
+  }
+  card.appendChild(el('p', 'muted small', 'כך האפליקציה נפתחת במסך מלא, ועובדת גם בלי אינטרנט.'));
+  if (compact) {
+    const later = el('button', 'link-btn', 'לא עכשיו');
+    later.type = 'button';
+    later.addEventListener('click', () => {
+      localStorage.setItem(INSTALL_HIDE_KEY, '1');
+      box.textContent = '';
+    });
+    card.appendChild(later);
+  }
+  box.appendChild(card);
 }
 
 // ---------- Practice ----------
@@ -343,8 +842,9 @@ $('jump-form').addEventListener('submit', (e) => {
 // ---------- Quiz ----------
 
 // origin: the tab the session was started from ('learn', 'practice' or 'review').
-function startSession(ids, label, origin = 'learn') {
-  session = { ids, index: 0, correct: 0, label, origin, choice: null, done: false };
+function startSession(ids, label, origin = 'learn', startIndex = 0) {
+  const index = Math.min(Math.max(0, startIndex), ids.length - 1);
+  session = { ids, index, correct: 0, answeredCount: 0, run: 0, label, origin, choice: null, done: false };
   showScreen('quiz');
   renderQuestion();
 }
@@ -357,6 +857,7 @@ function renderQuestion() {
   $('quiz-meta').textContent = `${session.label} · שאלה ${session.index + 1} מתוך ${total}`;
   $('quiz-bar').style.width = `${(session.index / total) * 100}%`;
   $('quiz-question').textContent = `${q.id}. ${q.question}`;
+  $('quiz-save').hidden = false;
   paintSaveButton($('quiz-save'), q.id);
 
   const img = $('quiz-image');
@@ -396,6 +897,8 @@ function answer(choice, restoring = false) {
   session.choice = choice;
   if (!restoring) {
     if (ok) session.correct += 1;
+    session.answeredCount = (session.answeredCount || 0) + 1;
+    session.run = ok ? (session.run || 0) + 1 : 0;
     recordAnswer(q.id, ok);
   }
 
@@ -407,7 +910,11 @@ function answer(choice, restoring = false) {
 
   const fb = $('quiz-feedback');
   fb.className = `feedback ${ok ? 'good' : 'bad'}`;
-  fb.textContent = `${ok ? 'מצוין!' : 'לא נורא, כל טעות מלמדת.'} התשובה הנכונה: ${LETTERS[q.correct]}. ${q.options[q.correct]}`;
+  let cheer = pick(ok ? CHEER_RIGHT : CHEER_WRONG);
+  if (ok && [3, 5, 10, 15, 20].includes(session.run)) cheer = `${session.run} ברצף! 🔥`;
+  fb.textContent = ok
+    ? cheer
+    : `${cheer} התשובה הנכונה: ${LETTERS[q.correct]}. ${q.options[q.correct]}`;
   fb.hidden = false;
 
   const next = $('quiz-next');
@@ -458,7 +965,7 @@ async function showExplanation(q, choice, ok) {
 
   const row = await fetchExplanation(q.id);
   // The student may have moved on while the explanation was loading.
-  if (!answered || session.ids[session.index] !== q.id) return;
+  if (!answered || !session || session.done || session.ids[session.index] !== q.id) return;
 
   if (!row) {
     summary.textContent = 'ההסבר לשאלה הזו עדיין לא נוסף. התשובה הנכונה מסומנת למעלה.';
@@ -497,12 +1004,14 @@ $('quiz-next').addEventListener('click', () => {
 
 function showSummary() {
   session.done = true;
-  const total = session.ids.length;
-  const pct = Math.round((session.correct / total) * 100);
+  const total = session.answeredCount || session.ids.length;
+  const pct = total ? Math.round((session.correct / total) * 100) : 0;
   let msg;
-  if (pct >= 80) msg = 'מעולה, את על הדרך הנכונה.';
-  else if (pct >= 60) msg = 'יפה מאוד, עוד סשן קטן ויהיה מצוין.';
-  else msg = 'כל תרגול מקרב אותך למבחן. בואי ננסה שוב.';
+  let emoji;
+  if (pct >= 90) { emoji = '🏆'; msg = 'כמעט מושלם! ככה עוברים את המבחן.'; }
+  else if (pct >= 80) { emoji = '🎉'; msg = 'מעולה, את על הדרך הנכונה.'; }
+  else if (pct >= 60) { emoji = '💪'; msg = 'יפה מאוד, עוד קצת תרגול ויהיה מצוין.'; }
+  else { emoji = '🌱'; msg = 'כל תרגול מקרב אותך למבחן. הטעויות נשמרו לחזרה.'; }
 
   $('quiz-bar').style.width = '100%';
   $('quiz-meta').textContent = session.label;
@@ -510,11 +1019,27 @@ function showSummary() {
   $('quiz-options').textContent = '';
   $('quiz-feedback').hidden = true;
   $('quiz-next').hidden = true;
+  $('quiz-image').hidden = true;
+  $('quiz-explain').hidden = true;
+  $('quiz-save').hidden = true;
 
   const box = $('quiz-summary');
   box.textContent = '';
+  const big = document.createElement('div');
+  big.className = 'summary-emoji';
+  big.setAttribute('aria-hidden', 'true');
+  big.textContent = emoji;
+  box.appendChild(big);
   const p = document.createElement('p');
   p.textContent = msg;
+  const prog = loadProgress();
+  const doneToday = todayCount(prog);
+  const goalToday = getGoal(prog);
+  const today = document.createElement('p');
+  today.className = 'muted small';
+  today.textContent = doneToday >= goalToday
+    ? `היום ענית על ${doneToday} שאלות. היעד הושג ✓`
+    : `היום ענית על ${doneToday} מתוך ${goalToday} שאלות ביעד.`;
   const again = document.createElement('button');
   again.type = 'button';
   again.className = 'primary';
@@ -528,13 +1053,19 @@ function showSummary() {
   }
   const origin = session.origin;
   again.addEventListener('click', () => goToTab(origin === 'review' ? 'review' : 'practice'));
-  box.append(p, again);
+  const home = document.createElement('button');
+  home.type = 'button';
+  home.className = 'ghost';
+  home.textContent = '🏠 למסך הבית';
+  home.addEventListener('click', () => goToTab('learn'));
+  box.append(p, today, again, home);
   box.hidden = false;
 }
 
 $('quiz-exit').addEventListener('click', () => {
   const origin = session ? session.origin : 'learn';
   session = null;
+  answered = false;
   goToTab(origin);
 });
 
@@ -551,7 +1082,9 @@ function goToTab(tab) {
   if (tab === 'review') renderReview();
   if (tab === 'progress') renderProgress();
   if (tab === 'mock') renderMock();
+  if (tab === 'settings') renderSettings();
   showScreen(tab);
+  window.scrollTo(0, 0);
 }
 
 // ---------- Review tab: mistakes and saved questions (Phase 5) ----------
@@ -705,6 +1238,7 @@ Sync.onMerged = () => {
   if (name === 'progress') renderProgress();
   if (name === 'review') renderReview();
   if (name === 'mock') renderMockHistory();
+  if (name === 'settings') renderSettings();
 };
 
 $('sync-form').addEventListener('submit', async (e) => {
@@ -718,15 +1252,13 @@ $('sync-form').addEventListener('submit', async (e) => {
   }
   msg.textContent = Sync.state === 'offline'
     ? 'אין חיבור לאינטרנט. נסי שוב כשיש חיבור.'
-    : 'הקוד לא מתאים לשם הזה. בדקי את הקוד במסך ההתקדמות במכשיר הראשון.';
+    : 'הקוד לא מתאים לשם הזה. בדקי את הקוד בהגדרות (⚙️) במכשיר הראשון.';
   msg.hidden = false;
 });
 
 function renderProgress() {
-  renderSyncInfo();
   const body = $('progress-body');
   body.textContent = '';
-  $('app-version').textContent = `גרסה: ${window.THEORY_CONFIG.appVersion}`;
   const p = loadProgress();
   const ids = Object.keys(p.answers);
   const seen = ids.reduce((sum, id) => sum + p.answers[id].seen, 0);
@@ -734,71 +1266,79 @@ function renderProgress() {
   const pct = seen ? Math.round((correct / seen) * 100) : 0;
   const streak = currentStreak(p.days);
 
-  const stats = document.createElement('div');
-  stats.className = 'stats';
+  const stats = el('div', 'stats');
   [
     [`${ids.length}`, 'שאלות שנלמדו'],
     [`${pct}%`, 'דיוק כולל'],
-    [`${streak}`, 'ימים ברצף'],
+    [`🔥 ${streak}`, 'ימים ברצף'],
   ].forEach(([value, label]) => {
-    const box = document.createElement('div');
-    box.className = 'stat';
-    const v = document.createElement('div');
-    v.className = 'stat-value';
-    v.textContent = value;
-    const l = document.createElement('div');
-    l.className = 'muted small';
-    l.textContent = label;
-    box.append(v, l);
+    const box = el('div', 'stat');
+    box.append(el('div', 'stat-value', value), el('div', 'muted small', label));
     stats.appendChild(box);
   });
   body.appendChild(stats);
 
-  const note = document.createElement('p');
-  note.className = 'feedback good';
-  note.textContent = streak > 0
-    ? `${streak} ימים ברצף! ככה ממשיכים.`
-    : 'היום הוא יום טוב להתחיל. אפילו עשר שאלות נחשבות.';
+  // This week against the daily goal.
+  const goal = getGoal(p);
+  const week = el('div', 'card');
+  week.appendChild(el('h2', 'card-title', '📅 השבוע'));
+  week.appendChild(dayBars(p, goal));
+  const weekTotal = Object.entries(p.daily)
+    .filter(([k]) => {
+      const d = new Date();
+      d.setDate(d.getDate() - 6);
+      return k >= todayKey(d);
+    })
+    .reduce((sum, [, n]) => sum + n, 0);
+  week.appendChild(el('p', 'muted small', `${weekTotal} שאלות ב-7 הימים האחרונים. היעד: ${goal} ביום.`));
+  body.appendChild(week);
+
+  const note = el('p', 'feedback good', streak > 0
+    ? `${streak} ${streak === 1 ? 'יום' : 'ימים'} ברצף! ככה ממשיכים.`
+    : 'היום הוא יום טוב להתחיל. אפילו עשר שאלות נחשבות.');
   body.appendChild(note);
 
   const mistakes = mistakeIds().length;
   const saved = savedIds().length;
   if (mistakes || saved) {
-    const line = document.createElement('p');
-    line.className = 'muted';
-    line.textContent = `ברשימת הטעויות: ${mistakes} שאלות. שאלות שמורות: ${saved}.`;
-    body.appendChild(line);
+    body.appendChild(el('p', 'muted', `ברשימת הטעויות: ${mistakes} שאלות. שאלות שמורות: ${saved}.`));
   }
 
   if (p.exams.length) {
     const passedCount = p.exams.filter((r) => r.passed).length;
     const last = p.exams[p.exams.length - 1];
-    const examLine = document.createElement('p');
-    examLine.className = 'muted';
-    examLine.textContent = `מבחני דמה: ${p.exams.length}, מתוכם עברת ${passedCount}. התוצאה האחרונה: ${last.score} מתוך ${last.total}.`;
-    body.appendChild(examLine);
+    body.appendChild(el('p', 'muted', `📝 מבחני דמה: ${p.exams.length}, מתוכם עברת ${passedCount}. התוצאה האחרונה: ${last.score} מתוך ${last.total}.`));
   }
 
+  const head = el('div', 'section-head');
+  head.appendChild(el('h2', '', 'לפי נושא'));
+  body.appendChild(head);
+  const list = el('div', 'category-list');
   categories.forEach((cat) => {
-    const done = answeredCount(cat.ids);
-    const row = document.createElement('div');
-    row.className = 'category-row';
-    const info = document.createElement('div');
-    const title = document.createElement('strong');
-    title.textContent = cat.name;
-    const sub = document.createElement('div');
-    sub.className = 'muted small';
-    sub.textContent = `${done} מתוך ${cat.ids.length}`;
-    info.append(title, sub);
-    const bar = document.createElement('div');
-    bar.className = 'bar';
-    const fill = document.createElement('div');
-    fill.className = 'bar-fill';
+    let s = 0;
+    let c = 0;
+    let done = 0;
+    cat.ids.forEach((id) => {
+      const a = p.answers[id];
+      if (!a) return;
+      done += 1;
+      s += a.seen;
+      c += a.correct;
+    });
+    const row = el('div', 'category-row');
+    const icon = el('span', 'cat-icon', CATEGORY_ICONS[cat.name] || '📚');
+    icon.setAttribute('aria-hidden', 'true');
+    const info = el('div');
+    info.append(el('strong', '', cat.name), el('div', 'muted small', `${done} מתוך ${cat.ids.length} שאלות`));
+    const acc = el('div', 'small', s ? `${Math.round((c / s) * 100)}% דיוק` : '');
+    const bar = el('div', 'bar');
+    const fill = el('div', 'bar-fill');
     fill.style.width = `${(done / cat.ids.length) * 100}%`;
     bar.appendChild(fill);
-    row.append(info, bar);
-    body.appendChild(row);
+    row.append(icon, info, acc, bar);
+    list.appendChild(row);
   });
+  body.appendChild(list);
 }
 
 // ---------- Mock exam (Phase 4) ----------
@@ -853,10 +1393,10 @@ function renderMockHistory() {
   }
   results.forEach((r) => {
     const row = document.createElement('div');
-    row.className = 'category-row';
+    row.className = 'category-row plain';
     const info = document.createElement('div');
     const title = document.createElement('strong');
-    title.textContent = `${r.score} מתוך ${r.total}`;
+    title.textContent = `${r.passed ? '✅' : '📄'} ${r.score} מתוך ${r.total}`;
     const sub = document.createElement('div');
     sub.className = 'muted small';
     sub.textContent = `${new Date(r.at).toLocaleDateString('he-IL')} · ${r.passed ? 'עברת' : 'לא עברת הפעם'}`;
@@ -866,7 +1406,7 @@ function renderMockHistory() {
     if (Array.isArray(r.ids) && Array.isArray(r.answers)) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'primary small-btn';
+      btn.className = 'soft';
       btn.textContent = 'סקירה';
       btn.addEventListener('click', () => openPastExam(r));
       row.appendChild(btn);
