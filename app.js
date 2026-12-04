@@ -242,6 +242,21 @@ $('practice-form').addEventListener('submit', (e) => {
   startSession(shuffle(pool).slice(0, count), label, true);
 });
 
+// Open one question by its official number (for example 229).
+$('jump-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = Number($('jump-input').value);
+  const msg = $('jump-msg');
+  const q = byId.get(id);
+  if (!q) {
+    msg.textContent = 'לא מצאנו שאלה עם המספר הזה.';
+    msg.hidden = false;
+    return;
+  }
+  msg.hidden = true;
+  startSession([id], `שאלה ${id} · ${q.category}`, false);
+});
+
 // ---------- Quiz ----------
 
 function startSession(ids, label) {
