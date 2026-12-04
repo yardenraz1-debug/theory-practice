@@ -1,0 +1,7 @@
+// Supabase connection for the theory app. The publishable key is designed to be public;
+// access is controlled by row-level security on the theory_ tables (added in Phase 1).
+// The project is shared with the keyboard app, so every table here is named theory_*.
+window.THEORY_CONFIG = {
+  supabaseUrl: 'https://hexqhmvnquaejjaygtpq.supabase.co',
+  supabaseKey: 'sb_publishable_1O6OvPBkAk5GEbsofzYKDA_V-MT88Nr',
+};
