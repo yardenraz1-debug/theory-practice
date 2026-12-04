@@ -76,11 +76,45 @@
       </div>
     </section>
 
-    <!-- Mock exam: Phase 4 -->
+    <!-- Mock exam: setup and history (Phase 4) -->
     <section class="screen" data-screen="mock" hidden>
       <div class="card">
         <h2>מבחן דמה</h2>
-        <p class="muted">מבחן מתוזמן יתווסף בשלב הבא.</p>
+        <p>המבחן הרשמי מורכב מ-30 שאלות רב-ברירה, שנבחרות באקראי מתוך המאגר. זמן המבחן הוא 40 דקות, ועוברים עם 26 תשובות נכונות לפחות.</p>
+        <p class="muted small">במהלך המבחן לא רואים אם התשובה נכונה. ההסברים מופיעים בסיום, כמו במבחן האמיתי.</p>
+        <form id="mock-form" class="practice-form">
+          <label>סוג רישיון
+            <select id="f-mock-licence"></select>
+          </label>
+          <button type="submit" class="primary">התחלת מבחן דמה</button>
+        </form>
+        <p id="mock-msg" class="muted" hidden></p>
+        <h3 class="jump-title">המבחנים שלך</h3>
+        <div id="mock-history"></div>
+      </div>
+    </section>
+
+    <!-- Mock exam: running exam and results (Phase 4) -->
+    <section class="screen" data-screen="exam" hidden>
+      <div id="exam-question-view" class="card quiz">
+        <div class="quiz-top">
+          <span id="exam-meta" class="muted"></span>
+          <span id="exam-clock" class="clock"></span>
+        </div>
+        <div class="bar"><div id="exam-bar" class="bar-fill"></div></div>
+        <img id="exam-image" class="quiz-image" alt="תמונה של השאלה" hidden />
+        <h3 id="exam-question"></h3>
+        <div id="exam-options" class="options"></div>
+        <button id="exam-next" class="primary next" type="button">הבאה</button>
+        <button id="exam-finish" class="link-btn dark exam-finish" type="button">סיום המבחן עכשיו</button>
+      </div>
+      <div id="exam-result-view" class="card" hidden>
+        <h2>תוצאות המבחן</h2>
+        <p id="exam-result-score" class="result-score"></p>
+        <p id="exam-result-msg" class="feedback" hidden></p>
+        <h3 id="exam-wrong-title" class="jump-title"></h3>
+        <ol id="exam-wrong" class="wrong-list"></ol>
+        <button id="exam-back" class="primary next" type="button">חזרה למבחני הדמה</button>
       </div>
     </section>
 

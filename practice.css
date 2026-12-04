@@ -127,6 +127,36 @@ select {
 .option:disabled { cursor: default; }
 .option.correct { border-color: #2e7d32; background: #e6f4ea; font-weight: 600; }
 .option.wrong { border-color: #c62828; background: #fdecea; }
+.option.selected { border-color: var(--brand); background: var(--brand-soft); font-weight: 600; }
+
+/* Mock exam (Phase 4). */
+.clock {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-weight: 700;
+  color: var(--brand);
+  font-variant-numeric: tabular-nums;
+}
+.clock.low { color: #c62828; }
+.exam-finish { display: block; margin: 14px auto 0; }
+.result-score {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: var(--brand);
+  margin: 6px 0 0;
+}
+.wrong-list {
+  padding-inline-start: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.wrong-item {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #dfe6ee;
+  line-height: 1.6;
+}
+.good-text { color: #1b5e20; }
 
 .feedback {
   margin: 14px 0 0;

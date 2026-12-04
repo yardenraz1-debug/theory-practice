@@ -38,8 +38,10 @@ function showScreen(name) {
   document.querySelectorAll('[data-screen]').forEach((s) => {
     s.hidden = s.dataset.screen !== name;
   });
+  // The running exam and its results belong to the mock-exam tab.
+  const tab = name === 'exam' ? 'mock' : name;
   document.querySelectorAll('.tabbar button').forEach((b) => {
-    b.classList.toggle('active', b.dataset.tab === name);
+    b.classList.toggle('active', b.dataset.tab === tab);
   });
 }
 
@@ -50,6 +52,13 @@ tabbar.addEventListener('click', (e) => {
   if (tab === 'learn') renderLearn();
   if (tab === 'practice') renderPracticeForm();
   if (tab === 'progress') renderProgress();
+  if (tab === 'mock') {
+    if (exam) {
+      showScreen('exam');
+      return;
+    }
+    renderMock();
+  }
   showScreen(tab);
 });
 
@@ -98,9 +107,10 @@ function progressKey() {
 function loadProgress() {
   try {
     const p = JSON.parse(localStorage.getItem(progressKey()));
-    return p && p.answers ? p : { answers: {}, days: [] };
+    if (p && p.answers) return { answers: p.answers, days: p.days || [], exams: p.exams || [] };
+    return { answers: {}, days: [], exams: [] };
   } catch (e) {
-    return { answers: {}, days: [] };
+    return { answers: {}, days: [], exams: [] };
   }
 }
 
@@ -482,6 +492,15 @@ function renderProgress() {
     : 'היום הוא יום טוב להתחיל. אפילו עשר שאלות נחשבות.';
   body.appendChild(note);
 
+  if (p.exams.length) {
+    const passedCount = p.exams.filter((r) => r.passed).length;
+    const last = p.exams[p.exams.length - 1];
+    const examLine = document.createElement('p');
+    examLine.className = 'muted';
+    examLine.textContent = `מבחני דמה: ${p.exams.length}, מתוכם עברת ${passedCount}. התוצאה האחרונה: ${last.score} מתוך ${last.total}.`;
+    body.appendChild(examLine);
+  }
+
   categories.forEach((cat) => {
     const done = answeredCount(cat.ids);
     const row = document.createElement('div');
@@ -503,6 +522,277 @@ function renderProgress() {
     body.appendChild(row);
   });
 }
+
+// ---------- Mock exam (Phase 4) ----------
+// Official format (gov.il): 30 multiple-choice questions, 40 minutes, 26 correct to pass.
+// Questions are drawn at random from the bank. No feedback during the exam; explanations
+// are shown at the end. The running exam is kept in memory, so closing the app ends it.
+
+const EXAM_COUNT = 30;
+const EXAM_SECONDS = 40 * 60;
+const EXAM_PASS = 26;
+
+let exam = null; // { ids, answers, index, endAt, startedAt, finished, result, timer, licence }
+
+function fmtClock(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const m = String(Math.floor(total / 60)).padStart(2, '0');
+  const s = String(total % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+function renderMock() {
+  const sel = $('f-mock-licence');
+  sel.textContent = '';
+  sel.appendChild(new Option('כל הרישיונות', ''));
+  Object.keys(LICENCE_NAMES).forEach((k) => sel.appendChild(new Option(LICENCE_NAMES[k], k)));
+  $('mock-msg').hidden = true;
+  renderMockHistory();
+}
+
+function renderMockHistory() {
+  const box = $('mock-history');
+  box.textContent = '';
+  const results = loadProgress().exams.slice().reverse().slice(0, 10);
+  if (!results.length) {
+    const none = document.createElement('p');
+    none.className = 'muted small';
+    none.textContent = 'עוד לא נערך מבחן דמה. אחרי מבחן, התוצאה תופיע כאן.';
+    box.appendChild(none);
+    return;
+  }
+  results.forEach((r) => {
+    const row = document.createElement('div');
+    row.className = 'category-row';
+    const info = document.createElement('div');
+    const title = document.createElement('strong');
+    title.textContent = `${r.score} מתוך ${r.total}`;
+    const sub = document.createElement('div');
+    sub.className = 'muted small';
+    sub.textContent = `${new Date(r.at).toLocaleDateString('he-IL')} · ${r.passed ? 'עברת' : 'לא עברת הפעם'}`;
+    info.append(title, sub);
+    row.appendChild(info);
+    box.appendChild(row);
+  });
+}
+
+$('mock-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const licence = $('f-mock-licence').value;
+  const pool = questions
+    .filter((q) => !licence || q.licences.includes(licence))
+    .map((q) => q.id);
+  const msg = $('mock-msg');
+  if (pool.length < EXAM_COUNT) {
+    msg.textContent = 'אין מספיק שאלות לבחירה הזו.';
+    msg.hidden = false;
+    return;
+  }
+  startExam(shuffle(pool).slice(0, EXAM_COUNT), licence);
+});
+
+function startExam(ids, licence) {
+  const now = Date.now();
+  exam = {
+    ids,
+    licence,
+    answers: ids.map(() => null),
+    index: 0,
+    startedAt: now,
+    endAt: now + EXAM_SECONDS * 1000,
+    finished: false,
+    result: null,
+    timer: null,
+  };
+  exam.timer = setInterval(tickExam, 1000);
+  $('exam-question-view').hidden = false;
+  $('exam-result-view').hidden = true;
+  showScreen('exam');
+  renderExamQuestion();
+  tickExam();
+}
+
+function tickExam() {
+  if (!exam || exam.finished) return;
+  const left = exam.endAt - Date.now();
+  const clock = $('exam-clock');
+  clock.textContent = fmtClock(left);
+  clock.classList.toggle('low', left <= 5 * 60 * 1000);
+  if (left <= 0) finishExam(true);
+}
+
+function renderExamQuestion() {
+  const q = byId.get(exam.ids[exam.index]);
+  $('exam-meta').textContent = `מבחן דמה · שאלה ${exam.index + 1} מתוך ${EXAM_COUNT}`;
+  $('exam-bar').style.width = `${(exam.index / EXAM_COUNT) * 100}%`;
+  $('exam-question').textContent = `${q.id}. ${q.question}`;
+
+  const img = $('exam-image');
+  img.onerror = () => { img.hidden = true; };
+  if (q.image) {
+    img.src = q.image;
+    img.hidden = false;
+  } else {
+    img.hidden = true;
+    img.removeAttribute('src');
+  }
+
+  const chosen = exam.answers[exam.index];
+  const opts = $('exam-options');
+  opts.textContent = '';
+  q.options.forEach((text, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = i === chosen ? 'option selected' : 'option';
+    b.textContent = `${LETTERS[i]}. ${text}`;
+    b.addEventListener('click', () => chooseExamAnswer(i));
+    opts.appendChild(b);
+  });
+
+  $('exam-next').textContent = exam.index === EXAM_COUNT - 1 ? 'סיום המבחן' : 'הבאה';
+}
+
+function chooseExamAnswer(i) {
+  if (!exam || exam.finished) return;
+  exam.answers[exam.index] = i;
+  [...$('exam-options').children].forEach((b, k) => b.classList.toggle('selected', k === i));
+}
+
+$('exam-next').addEventListener('click', () => {
+  if (!exam || exam.finished) return;
+  if (exam.index === EXAM_COUNT - 1) {
+    finishExam(false);
+    return;
+  }
+  exam.index += 1;
+  renderExamQuestion();
+});
+
+$('exam-finish').addEventListener('click', () => {
+  if (!exam || exam.finished) return;
+  if (confirm('לסיים את המבחן עכשיו? שאלות שלא נענו ייחשבו כשגויות.')) finishExam(false);
+});
+
+function finishExam(timeUp) {
+  if (!exam || exam.finished) return;
+  exam.finished = true;
+  clearInterval(exam.timer);
+  exam.timer = null;
+
+  let score = 0;
+  const wrong = [];
+  exam.ids.forEach((id, i) => {
+    const q = byId.get(id);
+    const choice = exam.answers[i];
+    if (choice === null) {
+      wrong.push({ q, choice: null });
+      return;
+    }
+    const ok = choice === q.correct;
+    recordAnswer(id, ok);
+    if (ok) score += 1;
+    else wrong.push({ q, choice });
+  });
+
+  const seconds = Math.min(EXAM_SECONDS, Math.round((Date.now() - exam.startedAt) / 1000));
+  const passed = score >= EXAM_PASS;
+  const p = loadProgress();
+  p.exams = [
+    ...p.exams,
+    { at: new Date().toISOString(), score, total: EXAM_COUNT, passed, seconds, timeUp, licence: exam.licence },
+  ].slice(-30);
+  saveProgress(p);
+
+  exam.result = { score, passed, seconds, timeUp, wrong };
+  showExamResult();
+}
+
+function showExamResult() {
+  const r = exam.result;
+  $('exam-question-view').hidden = true;
+  $('exam-result-view').hidden = false;
+  $('exam-result-score').textContent = `${r.score} מתוך ${EXAM_COUNT}`;
+
+  const msg = $('exam-result-msg');
+  const prefix = r.timeUp ? 'הזמן נגמר. ' : '';
+  msg.className = `feedback ${r.passed ? 'good' : 'bad'}`;
+  msg.textContent = r.passed
+    ? `${prefix}עברת את המבחן! מעבר הוא ${EXAM_PASS} תשובות נכונות לפחות. מעולה.`
+    : `${prefix}לא נורא, עוד לא הגעת ל-${EXAM_PASS}. עברי על השאלות שטעית, וכל מבחן נוסף יהיה טוב יותר.`;
+  msg.hidden = false;
+
+  $('exam-wrong-title').textContent = r.wrong.length
+    ? 'השאלות שטעית או לא ענית עליהן'
+    : 'כל התשובות נכונות';
+  const list = $('exam-wrong');
+  list.textContent = '';
+  r.wrong.forEach(({ q, choice }) => list.appendChild(buildWrongItem(q, choice)));
+}
+
+// One wrong (or unanswered) question, with a "why?" that loads the stored explanation.
+function buildWrongItem(q, choice) {
+  const li = document.createElement('li');
+  li.className = 'wrong-item';
+
+  const text = document.createElement('strong');
+  text.textContent = `${q.id}. ${q.question}`;
+  const yours = document.createElement('div');
+  yours.className = 'small';
+  yours.textContent = choice === null
+    ? 'לא נענתה'
+    : `תשובתך: ${LETTERS[choice]}. ${q.options[choice]}`;
+  const right = document.createElement('div');
+  right.className = 'small good-text';
+  right.textContent = `התשובה הנכונה: ${LETTERS[q.correct]}. ${q.options[q.correct]}`;
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'link-btn dark small';
+  btn.textContent = 'למה?';
+  const box = document.createElement('div');
+  box.className = 'explain';
+  box.hidden = true;
+
+  btn.addEventListener('click', async () => {
+    if (!box.hidden) {
+      box.hidden = true;
+      btn.textContent = 'למה?';
+      return;
+    }
+    box.hidden = false;
+    btn.textContent = 'סגירת ההסבר';
+    if (box.dataset.loaded) return;
+    box.textContent = 'טוענת הסבר...';
+    const row = await fetchExplanation(q.id);
+    box.textContent = '';
+    if (!row) {
+      box.textContent = 'ההסבר לשאלה הזו עדיין לא נוסף. התשובה הנכונה מסומנת למעלה.';
+      return;
+    }
+    const summary = document.createElement('p');
+    summary.textContent = row.summary;
+    box.appendChild(summary);
+    if (choice !== null && choice !== q.correct) {
+      const why = document.createElement('p');
+      why.className = 'explain-choice';
+      why.textContent = `למה ${LETTERS[choice]} אינה נכונה: ${row.option_explanations[choice]}`;
+      box.appendChild(why);
+    }
+    const correctWhy = document.createElement('p');
+    correctWhy.textContent = `למה ${LETTERS[q.correct]} נכונה: ${row.option_explanations[q.correct]}`;
+    box.appendChild(correctWhy);
+    box.dataset.loaded = '1';
+  });
+
+  li.append(text, yours, right, btn, box);
+  return li;
+}
+
+$('exam-back').addEventListener('click', () => {
+  exam = null;
+  renderMock();
+  showScreen('mock');
+});
 
 // ---------- Start ----------
 
