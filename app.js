@@ -789,6 +789,7 @@ function buildChat(box, q, choice) {
       if (!code || Sync.state === 'needs_code') throw new Error('no_sync');
       const res = await fetch(`${window.THEORY_CONFIG.supabaseUrl}/functions/v1/theory-ask`, {
         method: 'POST',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined,
         body: JSON.stringify({
           name: currentName,
           key: code,
@@ -824,7 +825,9 @@ function buildChat(box, q, choice) {
       wait.className = 'bubble model note';
       wait.textContent = err.message === 'no_sync'
         ? 'כדי לשאול, ההתקדמות צריכה להיות מחוברת לענן (סנכרון).'
-        : 'אין חיבור כרגע. נסי שוב כשיש אינטרנט.';
+        : err.name === 'TimeoutError' || err.name === 'AbortError'
+          ? 'התשובה לוקחת יותר מדי זמן. נסי שוב בעוד רגע.'
+          : 'אין חיבור כרגע. נסי שוב כשיש אינטרנט.';
     } finally {
       go.disabled = false;
       input.disabled = false;
