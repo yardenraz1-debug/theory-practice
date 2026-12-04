@@ -12,6 +12,8 @@ const SHELL = [
   'app.js',
   'manifest.webmanifest',
   'icon.svg',
+  'images/574.jpg',
+  'images/907.jpg',
 ];
 
 self.addEventListener('install', (event) => {
