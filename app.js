@@ -1,6 +1,6 @@
-// Theory app: name pick (no login), tabs, learn and practice sessions, progress.
-// Questions come from questions.json. Progress is saved on the device for now;
-// it moves to Supabase in a later phase.
+// Theory app: name pick (no login), tabs, learn and practice sessions, mock exam,
+// mistakes and saved questions, progress. Questions come from questions.json.
+// Progress is saved on the device and synced to Supabase (see sync.js).
 
 const NAME_KEY = 'theory-practice:name';
 const LETTERS = ['א', 'ב', 'ג', 'ד'];
@@ -52,6 +52,7 @@ tabbar.addEventListener('click', (e) => {
   if (tab === 'learn') renderLearn();
   if (tab === 'practice') renderPracticeForm();
   if (tab === 'progress') renderProgress();
+  if (tab === 'review') renderReview();
   if (tab === 'mock') {
     if (exam) {
       showScreen('exam');
@@ -66,6 +67,7 @@ tabbar.addEventListener('click', (e) => {
 
 function enterApp(name) {
   currentName = name;
+  Sync.start(name);
   greeting.textContent = `שלום ${name}, כל יום קצת תרגול עושה הבדל.`;
   nameScreen.hidden = true;
   app.hidden = false;
@@ -93,6 +95,9 @@ nameForm.addEventListener('submit', (e) => {
 });
 
 switchUser.addEventListener('click', () => {
+  if (Sync.timer) Sync.push(true);
+  Sync.stop();
+  $('sync-banner').hidden = true;
   localStorage.removeItem(NAME_KEY);
   nameInput.value = '';
   showNamePicker();
@@ -104,18 +109,29 @@ function progressKey() {
   return `theory-practice:progress:${currentName}`;
 }
 
+function emptyProgress() {
+  return { answers: {}, days: [], exams: [], bookmarks: {} };
+}
+
 function loadProgress() {
   try {
     const p = JSON.parse(localStorage.getItem(progressKey()));
-    if (p && p.answers) return { answers: p.answers, days: p.days || [], exams: p.exams || [] };
-    return { answers: {}, days: [], exams: [] };
+    if (!p || !p.answers) return emptyProgress();
+    return {
+      answers: p.answers,
+      days: p.days || [],
+      exams: p.exams || [],
+      bookmarks: p.bookmarks || {},
+    };
   } catch (e) {
-    return { answers: {}, days: [], exams: [] };
+    return emptyProgress();
   }
 }
 
-function saveProgress(p) {
+// Saves on the device, then uploads to the cloud a few seconds later.
+function saveProgress(p, sync = true) {
   localStorage.setItem(progressKey(), JSON.stringify(p));
+  if (sync) Sync.schedule();
 }
 
 function todayKey(date = new Date()) {
@@ -127,13 +143,67 @@ function todayKey(date = new Date()) {
 function recordAnswer(id, ok) {
   const p = loadProgress();
   const a = p.answers[id] || { seen: 0, correct: 0 };
+  const wasInReview = needsReview(a);
   a.seen += 1;
   if (ok) a.correct += 1;
   a.last = ok;
+  a.t = Date.now();
+  // Mistakes list: a wrong answer adds the question; two right answers in a row remove it.
+  a.streak = ok ? (a.streak || 0) + 1 : 0;
+  if (!ok) a.review = true;
+  else if (wasInReview) a.review = a.streak < 2;
+  else a.review = false;
   p.answers[id] = a;
   const today = todayKey();
   if (!p.days.includes(today)) p.days.push(today);
   saveProgress(p);
+}
+
+// Older saves have no review flag: a question whose last answer was wrong counts as a mistake.
+function needsReview(a) {
+  if (!a) return false;
+  if (typeof a.review === 'boolean') return a.review;
+  return a.last === false;
+}
+
+function mistakeIds() {
+  const p = loadProgress();
+  return Object.keys(p.answers)
+    .filter((id) => needsReview(p.answers[id]))
+    .map(Number)
+    .filter((id) => byId.has(id))
+    .sort((x, y) => x - y);
+}
+
+// ---------- Saved questions (bookmarks) ----------
+
+function isSaved(id) {
+  const m = loadProgress().bookmarks[id];
+  return Boolean(m && m.on);
+}
+
+function toggleSaved(id) {
+  const p = loadProgress();
+  const on = !(p.bookmarks[id] && p.bookmarks[id].on);
+  p.bookmarks[id] = { on, t: Date.now() };
+  saveProgress(p);
+  return on;
+}
+
+function savedIds() {
+  const p = loadProgress();
+  return Object.keys(p.bookmarks)
+    .filter((id) => p.bookmarks[id].on)
+    .map(Number)
+    .filter((id) => byId.has(id))
+    .sort((x, y) => x - y);
+}
+
+function paintSaveButton(btn, id) {
+  const on = isSaved(id);
+  btn.classList.toggle('on', on);
+  btn.textContent = on ? '★ שמורה' : '☆ שמירה';
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
 }
 
 // Streak: consecutive study days, counting back from today (or yesterday if today has none yet).
@@ -207,7 +277,7 @@ function renderLearn() {
     btn.className = 'primary small-btn';
     btn.textContent = 'ללמוד';
     btn.addEventListener('click', () => {
-      startSession([...cat.ids].sort((a, b) => a - b), cat.name, false);
+      startSession([...cat.ids].sort((a, b) => a - b), cat.name, 'learn');
     });
 
     row.append(info, bar, btn);
@@ -250,7 +320,7 @@ $('practice-form').addEventListener('submit', (e) => {
   const label = [category || 'כל הנושאים', licence ? LICENCE_NAMES[licence] : null]
     .filter(Boolean)
     .join(' · ');
-  startSession(shuffle(pool).slice(0, count), label, true);
+  startSession(shuffle(pool).slice(0, count), label, 'practice');
 });
 
 // Open one question by its official number (for example 229).
@@ -265,13 +335,14 @@ $('jump-form').addEventListener('submit', (e) => {
     return;
   }
   msg.hidden = true;
-  startSession([id], `שאלה ${id} · ${q.category}`, false);
+  startSession([id], `שאלה ${id} · ${q.category}`, 'practice');
 });
 
 // ---------- Quiz ----------
 
-function startSession(ids, label) {
-  session = { ids, index: 0, correct: 0, label };
+// origin: the tab the session was started from ('learn', 'practice' or 'review').
+function startSession(ids, label, origin = 'learn') {
+  session = { ids, index: 0, correct: 0, label, origin };
   showScreen('quiz');
   renderQuestion();
 }
@@ -283,6 +354,7 @@ function renderQuestion() {
   $('quiz-meta').textContent = `${session.label} · שאלה ${session.index + 1} מתוך ${total}`;
   $('quiz-bar').style.width = `${(session.index / total) * 100}%`;
   $('quiz-question').textContent = `${q.id}. ${q.question}`;
+  paintSaveButton($('quiz-save'), q.id);
 
   const img = $('quiz-image');
   img.onerror = () => { img.hidden = true; };
@@ -438,24 +510,211 @@ function showSummary() {
   const again = document.createElement('button');
   again.type = 'button';
   again.className = 'primary';
-  again.textContent = 'סשן נוסף';
-  again.addEventListener('click', () => {
-    showScreen('practice');
-    renderPracticeForm();
-  });
+  if (session.origin === 'review') {
+    const left = mistakeIds().length;
+    again.textContent = 'חזרה לרשימות';
+    if (left) p.textContent += ` נשארו ${left} שאלות ברשימת הטעויות.`;
+    else p.textContent += ' רשימת הטעויות ריקה. כל הכבוד!';
+  } else {
+    again.textContent = 'סשן נוסף';
+  }
+  const origin = session.origin;
+  again.addEventListener('click', () => goToTab(origin === 'review' ? 'review' : 'practice'));
   box.append(p, again);
   box.hidden = false;
 }
 
 $('quiz-exit').addEventListener('click', () => {
+  const origin = session ? session.origin : 'learn';
   session = null;
-  renderLearn();
-  showScreen('learn');
+  goToTab(origin);
 });
+
+$('quiz-save').addEventListener('click', () => {
+  if (!session) return;
+  const id = session.ids[Math.min(session.index, session.ids.length - 1)];
+  toggleSaved(id);
+  paintSaveButton($('quiz-save'), id);
+});
+
+function goToTab(tab) {
+  if (tab === 'learn') renderLearn();
+  if (tab === 'practice') renderPracticeForm();
+  if (tab === 'review') renderReview();
+  if (tab === 'progress') renderProgress();
+  showScreen(tab);
+}
+
+// ---------- Review tab: mistakes and saved questions (Phase 5) ----------
+
+const LIST_PREVIEW = 15;
+const listOpen = { mistakes: false, saved: false };
+
+function renderReview() {
+  renderReviewList('mistakes', mistakeIds(), {
+    start: $('review-mistakes-start'),
+    empty: $('review-mistakes-empty'),
+    toggle: $('review-mistakes-toggle'),
+    list: $('review-mistakes-list'),
+    startLabel: (n) => `תרגול הטעויות (${n})`,
+    sessionLabel: 'הטעויות שלי',
+  });
+  renderReviewList('saved', savedIds(), {
+    start: $('review-saved-start'),
+    empty: $('review-saved-empty'),
+    toggle: $('review-saved-toggle'),
+    list: $('review-saved-list'),
+    startLabel: (n) => `תרגול השאלות השמורות (${n})`,
+    sessionLabel: 'שאלות שמורות',
+  });
+}
+
+function renderReviewList(kind, ids, el) {
+  el.start.hidden = ids.length === 0;
+  el.empty.hidden = ids.length > 0;
+  el.toggle.hidden = ids.length === 0;
+  el.start.textContent = el.startLabel(ids.length);
+  el.start.onclick = () => startSession(shuffle(ids), el.sessionLabel, 'review');
+
+  el.toggle.textContent = listOpen[kind] ? 'הסתרת הרשימה' : 'הצגת הרשימה';
+  el.toggle.onclick = () => {
+    listOpen[kind] = !listOpen[kind];
+    renderReview();
+  };
+  el.list.hidden = !listOpen[kind] || ids.length === 0;
+  el.list.textContent = '';
+  if (el.list.hidden) return;
+
+  const p = loadProgress();
+  const shown = el.list.dataset.all === '1' ? ids : ids.slice(0, LIST_PREVIEW);
+  shown.forEach((id) => el.list.appendChild(buildReviewItem(kind, byId.get(id), p)));
+  if (ids.length > shown.length) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'link-btn dark';
+    more.textContent = `הצגת כל ${ids.length} השאלות`;
+    more.addEventListener('click', () => {
+      el.list.dataset.all = '1';
+      renderReview();
+    });
+    el.list.appendChild(more);
+  }
+}
+
+function buildReviewItem(kind, q, p) {
+  const li = document.createElement('li');
+  li.className = 'wrong-item';
+  const text = document.createElement('strong');
+  text.textContent = `${q.id}. ${q.question}`;
+  li.appendChild(text);
+
+  if (q.image) {
+    const img = document.createElement('img');
+    img.className = 'wrong-thumb';
+    img.alt = 'תמונה של השאלה';
+    img.loading = 'lazy';
+    img.onerror = () => img.remove();
+    img.src = q.image;
+    li.appendChild(img);
+  }
+
+  const a = p.answers[q.id];
+  if (a) {
+    const stat = document.createElement('div');
+    stat.className = 'muted small';
+    stat.textContent = `ענית ${a.seen} פעמים, ${a.correct} מהן נכון`;
+    li.appendChild(stat);
+  }
+
+  const actions = document.createElement('div');
+  actions.className = 'item-actions';
+  const open = document.createElement('button');
+  open.type = 'button';
+  open.className = 'link-btn dark small';
+  open.textContent = 'לענות שוב';
+  open.addEventListener('click', () => startSession([q.id], `שאלה ${q.id}`, 'review'));
+  actions.appendChild(open);
+  if (kind === 'saved') {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'link-btn dark small';
+    remove.textContent = 'הסרה מהשמורות';
+    remove.addEventListener('click', () => {
+      toggleSaved(q.id);
+      renderReview();
+    });
+    actions.appendChild(remove);
+  }
+  li.appendChild(actions);
+  return li;
+}
 
 // ---------- Progress screen ----------
 
+const SYNC_TEXT = {
+  idle: '',
+  syncing: 'מסנכרנת עם הענן...',
+  ok: 'ההתקדמות שמורה בענן.',
+  offline: 'אין חיבור כרגע. ההתקדמות נשמרת במכשיר ותעלה לענן כשיחזור החיבור.',
+  needs_code: 'ההתקדמות עוד לא מחוברת לענן. הקלידי את קוד הסנכרון למעלה.',
+  error: 'הסנכרון עם הענן לא הצליח. ההתקדמות נשמרת במכשיר.',
+};
+
+function renderSyncInfo() {
+  const box = $('sync-info');
+  if (!box) return;
+  box.textContent = '';
+  const status = document.createElement('div');
+  status.textContent = SYNC_TEXT[Sync.state] || '';
+  box.appendChild(status);
+  const code = Sync.getCode();
+  if (code && Sync.state !== 'needs_code') {
+    const line = document.createElement('div');
+    line.className = 'small';
+    line.append('קוד סנכרון: ');
+    const c = document.createElement('span');
+    c.className = 'sync-code';
+    c.textContent = `${code.slice(0, 4)}-${code.slice(4)}`;
+    line.appendChild(c);
+    const hint = document.createElement('div');
+    hint.className = 'muted small';
+    hint.textContent = 'כדי להמשיך במכשיר אחר, בחרי שם זהה והקלידי את הקוד הזה.';
+    box.append(line, hint);
+  }
+}
+
+Sync.onChange = (state) => {
+  $('sync-banner').hidden = state !== 'needs_code' || !currentName;
+  renderSyncInfo();
+};
+
+// After the cloud copy was merged in, refresh whatever screen is showing.
+Sync.onMerged = () => {
+  const visible = document.querySelector('[data-screen]:not([hidden])');
+  const name = visible ? visible.dataset.screen : '';
+  if (name === 'learn') renderLearn();
+  if (name === 'progress') renderProgress();
+  if (name === 'review') renderReview();
+  if (name === 'mock') renderMockHistory();
+};
+
+$('sync-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = $('sync-msg');
+  msg.hidden = true;
+  const ok = await Sync.useCode($('sync-input').value);
+  if (ok) {
+    $('sync-input').value = '';
+    return;
+  }
+  msg.textContent = Sync.state === 'offline'
+    ? 'אין חיבור לאינטרנט. נסי שוב כשיש חיבור.'
+    : 'הקוד לא מתאים לשם הזה. בדקי את הקוד במסך ההתקדמות במכשיר הראשון.';
+  msg.hidden = false;
+});
+
 function renderProgress() {
+  renderSyncInfo();
   const body = $('progress-body');
   body.textContent = '';
   $('app-version').textContent = `גרסה: ${window.THEORY_CONFIG.appVersion}`;
@@ -492,6 +751,15 @@ function renderProgress() {
     ? `${streak} ימים ברצף! ככה ממשיכים.`
     : 'היום הוא יום טוב להתחיל. אפילו עשר שאלות נחשבות.';
   body.appendChild(note);
+
+  const mistakes = mistakeIds().length;
+  const saved = savedIds().length;
+  if (mistakes || saved) {
+    const line = document.createElement('p');
+    line.className = 'muted';
+    line.textContent = `ברשימת הטעויות: ${mistakes} שאלות. שאלות שמורות: ${saved}.`;
+    body.appendChild(line);
+  }
 
   if (p.exams.length) {
     const passedCount = p.exams.filter((r) => r.passed).length;
@@ -621,6 +889,7 @@ function setExamMode(review) {
   $('exam-review-back').hidden = !review;
   $('exam-review-status').hidden = !review;
   $('exam-review-explain').hidden = !review;
+  $('exam-save').hidden = !review;
   if (review) $('exam-clock').textContent = '';
 }
 
@@ -848,6 +1117,7 @@ function renderReviewQuestion() {
   const choice = exam.answers[i];
   const ok = choice === q.correct;
 
+  paintSaveButton($('exam-save'), q.id);
   $('exam-meta').textContent = `${onlyWrong ? 'סקירת טעויות' : 'סקירת המבחן'} · ${pos + 1} מתוך ${list.length} · שאלה ${i + 1} במבחן`;
   $('exam-bar').style.width = `${((pos + 1) / list.length) * 100}%`;
   $('exam-question').textContent = `${q.id}. ${q.question}`;
@@ -905,6 +1175,13 @@ async function fillExplanation(box, q, choice, stillValid) {
     box.appendChild(why);
   }
 }
+
+$('exam-save').addEventListener('click', () => {
+  if (!exam || !exam.review) return;
+  const id = exam.ids[exam.review.list[exam.review.pos]];
+  toggleSaved(id);
+  paintSaveButton($('exam-save'), id);
+});
 
 $('exam-prev').addEventListener('click', () => {
   if (!exam || !exam.review || exam.review.pos === 0) return;

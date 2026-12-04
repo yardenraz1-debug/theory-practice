@@ -96,7 +96,7 @@ button.primary {
   bottom: 0;
   inset-inline: 0;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: var(--card);
   border-top: 1px solid #dfe6ee;
   padding-bottom: env(safe-area-inset-bottom);
@@ -108,7 +108,7 @@ button.primary {
   border: none;
   background: none;
   color: var(--muted);
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 
 .tabbar button.active {

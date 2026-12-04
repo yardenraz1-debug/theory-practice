@@ -229,3 +229,49 @@ button.primary.secondary {
   .stats { grid-template-columns: 1fr; }
   .category-row { grid-template-columns: 1fr; }
 }
+
+/* Phase 5: review tab, bookmarks, sync. */
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.save-btn {
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 4px 10px;
+  border: 1px solid #c6d3e1;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--brand);
+  white-space: nowrap;
+}
+.save-btn.on {
+  background: #fff4d6;
+  border-color: #e0a800;
+  color: #7a5600;
+  font-weight: 600;
+}
+.review-card { margin-top: var(--gap); }
+.list-toggle { display: block; margin: 12px 0 0; }
+.wrong-list { margin-top: 12px; }
+.item-actions { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px; }
+.sync-card h2 { font-size: 1.1rem; }
+.sync-info {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid #dfe6ee;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.sync-code {
+  direction: ltr;
+  unicode-bidi: isolate;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+  color: var(--brand);
+}
+#sync-input { direction: ltr; text-transform: uppercase; }
