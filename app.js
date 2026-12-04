@@ -73,8 +73,10 @@ function enterApp(name) {
   app.hidden = false;
   tabbar.hidden = false;
   switchUser.hidden = false;
-  renderLearn();
-  showScreen('learn');
+  if (!restoreView(name)) {
+    renderLearn();
+    showScreen('learn');
+  }
 }
 
 function showNamePicker() {
@@ -342,13 +344,14 @@ $('jump-form').addEventListener('submit', (e) => {
 
 // origin: the tab the session was started from ('learn', 'practice' or 'review').
 function startSession(ids, label, origin = 'learn') {
-  session = { ids, index: 0, correct: 0, label, origin };
+  session = { ids, index: 0, correct: 0, label, origin, choice: null, done: false };
   showScreen('quiz');
   renderQuestion();
 }
 
 function renderQuestion() {
   answered = false;
+  session.choice = null;
   const q = byId.get(session.ids[session.index]);
   const total = session.ids.length;
   $('quiz-meta').textContent = `${session.label} · שאלה ${session.index + 1} מתוך ${total}`;
@@ -384,13 +387,17 @@ function renderQuestion() {
   $('quiz-explain').hidden = true;
 }
 
-function answer(choice) {
+// restoring: re-show an answer given before a page refresh, without counting it again.
+function answer(choice, restoring = false) {
   if (answered) return;
   answered = true;
   const q = byId.get(session.ids[session.index]);
   const ok = choice === q.correct;
-  if (ok) session.correct += 1;
-  recordAnswer(q.id, ok);
+  session.choice = choice;
+  if (!restoring) {
+    if (ok) session.correct += 1;
+    recordAnswer(q.id, ok);
+  }
 
   [...$('quiz-options').children].forEach((b, i) => {
     b.disabled = true;
@@ -489,6 +496,7 @@ $('quiz-next').addEventListener('click', () => {
 });
 
 function showSummary() {
+  session.done = true;
   const total = session.ids.length;
   const pct = Math.round((session.correct / total) * 100);
   let msg;
@@ -542,6 +550,7 @@ function goToTab(tab) {
   if (tab === 'practice') renderPracticeForm();
   if (tab === 'review') renderReview();
   if (tab === 'progress') renderProgress();
+  if (tab === 'mock') renderMock();
   showScreen(tab);
 }
 
@@ -1213,6 +1222,134 @@ $('exam-back').addEventListener('click', () => {
 });
 
 // ---------- Start ----------
+
+// ---------- Keep the same screen after a refresh ----------
+// Just before the page goes away (pull to refresh, or an app update), the current
+// screen and any quiz or exam in progress are saved for this browser tab, and put
+// back when the page loads again. Closing the app clears it.
+
+const VIEW_KEY = 'theory-practice:view';
+
+function saveView() {
+  if (!currentName) return;
+  const visible = document.querySelector('[data-screen]:not([hidden])');
+  const view = {
+    name: currentName,
+    screen: visible ? visible.dataset.screen : 'learn',
+    scroll: window.scrollY,
+    listOpen,
+    session: session ? { ...session } : null,
+    exam: null,
+  };
+  if (exam) {
+    view.exam = {
+      ids: exam.ids,
+      answers: exam.answers,
+      licence: exam.licence,
+      index: exam.index || 0,
+      startedAt: exam.startedAt || null,
+      endAt: exam.endAt || null,
+      finished: exam.finished,
+      review: exam.review,
+      result: exam.result ? { ...exam.result, wrong: undefined } : null,
+    };
+  }
+  try {
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+  } catch (e) { /* storage full or blocked: refresh starts at the first tab */ }
+}
+
+window.addEventListener('pagehide', saveView);
+window.addEventListener('beforeunload', saveView);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveView();
+});
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
+// Returns true when a saved screen was put back.
+function restoreView(name) {
+  let v;
+  try {
+    v = JSON.parse(sessionStorage.getItem(VIEW_KEY));
+  } catch (e) {
+    return false;
+  }
+  if (!v || v.name !== name || !v.screen) return false;
+  try {
+    if (v.listOpen) Object.assign(listOpen, v.listOpen);
+    const allKnown = (ids) => Array.isArray(ids) && ids.length && ids.every((id) => byId.has(id));
+
+    if (v.exam && allKnown(v.exam.ids)) restoreExam(v.exam);
+    if (v.session && allKnown(v.session.ids)) session = v.session;
+
+    if (v.screen === 'exam') {
+      if (!exam) return false;
+      showScreen('exam');
+    } else if (v.screen === 'quiz') {
+      if (!session) return false;
+      showScreen('quiz');
+      if (session.done) {
+        showSummary();
+      } else {
+        const choice = session.choice;
+        renderQuestion();
+        if (choice !== null && choice !== undefined) answer(choice, true);
+      }
+    } else if (v.screen === 'mock' && exam) {
+      showScreen('exam');
+    } else {
+      goToTab(v.screen);
+    }
+    const y = v.scroll || 0;
+    requestAnimationFrame(() => window.scrollTo(0, y));
+    setTimeout(() => window.scrollTo(0, y), 400);
+    return true;
+  } catch (e) {
+    session = null;
+    exam = null;
+    return false;
+  }
+}
+
+function restoreExam(e) {
+  exam = {
+    ids: e.ids,
+    answers: e.answers,
+    licence: e.licence,
+    index: e.index || 0,
+    startedAt: e.startedAt,
+    endAt: e.endAt,
+    finished: e.finished,
+    result: null,
+    timer: null,
+    review: null,
+  };
+  if (!exam.finished) {
+    setExamMode(false);
+    $('exam-question-view').hidden = false;
+    $('exam-result-view').hidden = true;
+    if (Date.now() >= exam.endAt) {
+      // Time ran out while the page was away.
+      finishExam(true);
+      return;
+    }
+    exam.timer = setInterval(tickExam, 1000);
+    renderExamQuestion();
+    tickExam();
+    return;
+  }
+  const { wrong } = scoreExam(exam.ids, exam.answers);
+  exam.result = { ...(e.result || {}), wrong };
+  if (e.review && Array.isArray(e.review.list) && e.review.list.length) {
+    exam.review = e.review;
+    $('exam-result-view').hidden = true;
+    $('exam-question-view').hidden = false;
+    setExamMode(true);
+    renderReviewQuestion();
+  } else {
+    showExamResult();
+  }
+}
 
 async function init() {
   if ('serviceWorker' in navigator) {

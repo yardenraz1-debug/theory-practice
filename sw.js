@@ -1,6 +1,6 @@
 // Offline cache. Network first, so updates reach the phone as soon as it is online;
 // the cached copy is used only when the phone is offline.
-const CACHE = 'theory-practice-v5';
+const CACHE = 'theory-practice-v5-1';
 const SHELL = [
   './',
   'index.html',
