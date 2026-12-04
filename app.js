@@ -447,6 +447,7 @@ $('quiz-exit').addEventListener('click', () => {
 function renderProgress() {
   const body = $('progress-body');
   body.textContent = '';
+  $('app-version').textContent = `גרסה: ${window.THEORY_CONFIG.appVersion}`;
   const p = loadProgress();
   const ids = Object.keys(p.answers);
   const seen = ids.reduce((sum, id) => sum + p.answers[id].seen, 0);
