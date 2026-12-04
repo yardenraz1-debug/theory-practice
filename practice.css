@@ -157,6 +157,32 @@ select {
   line-height: 1.6;
 }
 .good-text { color: #1b5e20; }
+.review-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+.review-nav button:disabled { opacity: 0.4; cursor: default; }
+.review-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+button.primary.secondary {
+  background: #fff;
+  color: var(--brand);
+  border: 1px solid var(--brand);
+}
+.wrong-thumb {
+  display: block;
+  max-width: 140px;
+  max-height: 100px;
+  margin: 8px 0;
+  border-radius: 8px;
+  object-fit: contain;
+}
 
 .feedback {
   margin: 14px 0 0;

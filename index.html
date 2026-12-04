@@ -105,13 +105,24 @@
         <img id="exam-image" class="quiz-image" alt="תמונה של השאלה" hidden />
         <h3 id="exam-question"></h3>
         <div id="exam-options" class="options"></div>
+        <p id="exam-review-status" class="feedback" hidden></p>
+        <div id="exam-review-explain" class="explain" hidden></div>
         <button id="exam-next" class="primary next" type="button">הבאה</button>
         <button id="exam-finish" class="link-btn dark exam-finish" type="button">סיום המבחן עכשיו</button>
+        <div id="exam-review-nav" class="review-nav" hidden>
+          <button id="exam-prev" class="primary" type="button">הקודמת</button>
+          <button id="exam-rnext" class="primary" type="button">הבאה</button>
+        </div>
+        <button id="exam-review-back" class="link-btn dark exam-finish" type="button" hidden>חזרה לתוצאות</button>
       </div>
       <div id="exam-result-view" class="card" hidden>
         <h2>תוצאות המבחן</h2>
         <p id="exam-result-score" class="result-score"></p>
         <p id="exam-result-msg" class="feedback" hidden></p>
+        <div class="review-actions">
+          <button id="exam-review-wrong" class="primary" type="button">מעבר על הטעויות</button>
+          <button id="exam-review-all" class="primary secondary" type="button">מעבר על כל השאלות</button>
+        </div>
         <h3 id="exam-wrong-title" class="jump-title"></h3>
         <ol id="exam-wrong" class="wrong-list"></ol>
         <button id="exam-back" class="primary next" type="button">חזרה למבחני הדמה</button>
