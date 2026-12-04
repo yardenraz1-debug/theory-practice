@@ -721,6 +721,117 @@ $('goal-select').addEventListener('change', () => {
   showToast(`🎯 היעד היומי: ${p.settings.goal} שאלות`);
 });
 
+// ---------- Chat: follow-up questions about one question (Gemini, free tier) ----------
+// The question, the official answer, her choice and the stored explanation go to the
+// theory-ask function, which asks Gemini. The request is a "simple" one (plain text
+// body, no custom headers) so the browser sends no preflight.
+
+const ASK_LIMIT_TEXT = 'הגעת למכסת השאלות של היום. מחר אפשר לשאול שוב 🙂';
+
+function mountAsk(box, q, choice) {
+  box.textContent = '';
+  box.hidden = false;
+  const open = el('button', 'soft wide ask-open', '💬 יש לך שאלה על זה? לשאול את Gemini');
+  open.type = 'button';
+  open.addEventListener('click', () => {
+    open.remove();
+    buildChat(box, q, choice);
+  });
+  box.appendChild(open);
+}
+
+function buildChat(box, q, choice) {
+  const history = [];
+  const wrap = el('div', 'ask-panel');
+  const head = el('div', 'ask-head', '💬 שאלה על השאלה');
+  const log = el('div', 'ask-log');
+  log.setAttribute('aria-live', 'polite');
+  const chips = el('div', 'ask-chips');
+  const ideas = ['למה התשובה הנכונה היא זו?', 'תסבירי לי במילים פשוטות', 'איך לזכור את זה?'];
+  if (choice !== null && choice !== undefined && choice !== q.correct) ideas.splice(1, 0, `למה ${LETTERS[choice]} לא נכונה?`);
+  ideas.forEach((t) => {
+    const c = el('button', 'chip', t);
+    c.type = 'button';
+    c.addEventListener('click', () => send(t));
+    chips.appendChild(c);
+  });
+  const form = el('form', 'row-form ask-form');
+  const input = el('input', 'field');
+  input.type = 'text';
+  input.maxLength = 600;
+  input.placeholder = 'השאלה שלך...';
+  input.setAttribute('aria-label', 'השאלה שלך');
+  const go = el('button', 'primary', 'שליחה');
+  go.type = 'submit';
+  form.append(input, go);
+  const note = el('p', 'muted small', 'התשובות מ-Gemini הן עזר ללמידה ועלולות לטעות. התשובה הרשמית היא זו שמסומנת למעלה.');
+  wrap.append(head, log, chips, form, note);
+  box.appendChild(wrap);
+  input.focus();
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    send(input.value);
+  });
+
+  async function send(raw) {
+    const text = String(raw || '').trim();
+    if (!text || go.disabled) return;
+    input.value = '';
+    chips.hidden = true;
+    log.appendChild(el('div', 'bubble user', text));
+    const wait = el('div', 'bubble model typing', 'חושבת...');
+    log.appendChild(wait);
+    go.disabled = true;
+    input.disabled = true;
+    try {
+      const code = Sync.getCode();
+      if (!code || Sync.state === 'needs_code') throw new Error('no_sync');
+      const res = await fetch(`${window.THEORY_CONFIG.supabaseUrl}/functions/v1/theory-ask`, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: currentName,
+          key: code,
+          message: text,
+          history,
+          q: {
+            id: q.id,
+            category: q.category,
+            question: q.question,
+            options: q.options,
+            correct: q.correct,
+            choice: choice === undefined ? null : choice,
+            hasImage: Boolean(q.image),
+          },
+        }),
+      });
+      const data = await res.json();
+      if (data.status === 'ok') {
+        wait.className = 'bubble model';
+        wait.textContent = data.answer;
+        history.push({ role: 'user', text }, { role: 'model', text: data.answer });
+      } else {
+        wait.className = 'bubble model note';
+        wait.textContent = {
+          limit: ASK_LIMIT_TEXT,
+          wrong_key: 'כדי לשאול, ההתקדמות צריכה להיות מחוברת לענן (סנכרון).',
+          no_key: 'הצ\'אט עוד לא הופעל בשרת.',
+          busy: 'Gemini עמוס כרגע. נסי שוב בעוד דקה.',
+          bad_key: 'יש בעיה במפתח של Gemini בשרת.',
+        }[data.status] || 'משהו השתבש. נסי שוב.';
+      }
+    } catch (err) {
+      wait.className = 'bubble model note';
+      wait.textContent = err.message === 'no_sync'
+        ? 'כדי לשאול, ההתקדמות צריכה להיות מחוברת לענן (סנכרון).'
+        : 'אין חיבור כרגע. נסי שוב כשיש אינטרנט.';
+    } finally {
+      go.disabled = false;
+      input.disabled = false;
+    }
+  }
+}
+
 // ---------- Reminder notifications ----------
 // The phone registers for notifications; the server (Supabase) sends the first reminder at
 // the chosen time and another later, each only while today's goal is not reached. The
@@ -1163,6 +1274,7 @@ async function showExplanation(q, choice, ok) {
   const list = $('explain-options');
 
   box.hidden = false;
+  mountAsk($('quiz-ask'), q, choice);
   summary.textContent = 'טוענת הסבר...';
   choiceP.hidden = true;
   all.hidden = true;
@@ -1648,6 +1760,7 @@ function setExamMode(review) {
   $('exam-review-status').hidden = !review;
   $('exam-review-explain').hidden = !review;
   $('exam-save').hidden = !review;
+  $('exam-ask').hidden = !review;
   if (review) $('exam-clock').textContent = '';
 }
 
@@ -1903,6 +2016,7 @@ function renderReviewQuestion() {
   $('exam-prev').disabled = pos === 0;
   $('exam-rnext').textContent = pos === list.length - 1 ? 'לתוצאות' : 'הבאה';
 
+  mountAsk($('exam-ask'), q, choice);
   const box = $('exam-review-explain');
   fillExplanation(box, q, choice, () => exam && exam.review && exam.review.list[exam.review.pos] === i);
   window.scrollTo(0, 0);

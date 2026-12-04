@@ -660,6 +660,48 @@ button.wide, .wide { width: 100%; }
 }
 .explain-options li.explain-correct { font-weight: 700; color: var(--good); }
 
+/* ---------- Chat about a question ---------- */
+
+.ask { margin-top: 12px; }
+.ask-open { min-height: 44px; font-size: 0.95rem; }
+.ask-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.ask-head { font-weight: 700; color: var(--accent); }
+.ask-log { display: flex; flex-direction: column; gap: 8px; }
+.ask-log:empty { display: none; }
+.bubble {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: 16px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.bubble.user { align-self: flex-end; background: var(--accent); color: var(--on-accent); border-end-end-radius: 6px; }
+.bubble.model { align-self: flex-start; background: var(--accent-soft); color: var(--foreground); border-end-start-radius: 6px; }
+.bubble.note { background: var(--warn-soft, #fff4e0); color: var(--warn-ink, #6b4400); }
+.bubble.typing { opacity: 0.75; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.4; } }
+.ask-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--foreground);
+  font-size: 0.88rem;
+}
+.chip:active { transform: scale(0.97); }
+.ask-form button { min-height: 48px; }
+
 /* ---------- Mock exam ---------- */
 
 .exam-facts {
