@@ -777,6 +777,8 @@ button.wide, .wide { width: 100%; }
 
 .install-steps { margin: 6px 0 0; padding-inline-start: 22px; color: var(--muted); font-size: 0.95rem; }
 
+.time-field { direction: ltr; text-align: end; min-height: 50px; }
+
 /* ---------- Toast ---------- */
 
 .toast {

@@ -108,6 +108,7 @@ nameForm.addEventListener('submit', (e) => {
 openSettings.addEventListener('click', () => goToTab('settings'));
 
 switchUser.addEventListener('click', () => {
+  if (reminderPrefs().on) turnRemindersOff().catch(() => {});
   if (Sync.timer) Sync.push(true);
   Sync.stop();
   $('sync-banner').hidden = true;
@@ -707,6 +708,7 @@ function renderSettings() {
   $('goal-select').value = String(getGoal(p));
   renderThemePicker();
   renderSyncInfo();
+  renderReminders();
   renderInstall($('install-settings'), false);
   $('settings-name').textContent = `מחוברת בשם: ${currentName}`;
   $('app-version').textContent = `גרסה: ${window.THEORY_CONFIG.appVersion}`;
@@ -718,6 +720,197 @@ $('goal-select').addEventListener('change', () => {
   saveProgress(p);
   showToast(`🎯 היעד היומי: ${p.settings.goal} שאלות`);
 });
+
+// ---------- Reminder notifications ----------
+// The phone registers for notifications; the server (Supabase) sends the first reminder at
+// the chosen time and another later, each only while today's goal is not reached. The
+// registration is checked with the sync code, like the progress.
+
+const REMIND_KEY = 'theory-practice:reminders';
+
+function reminderPrefs() {
+  try {
+    const v = JSON.parse(localStorage.getItem(REMIND_KEY));
+    if (v && v.remind && v.nudge) return v;
+  } catch (e) { /* defaults */ }
+  return { on: false, remind: '12:00', nudge: '19:00' };
+}
+
+function saveReminderPrefs(v) {
+  localStorage.setItem(REMIND_KEY, JSON.stringify(v));
+}
+
+function pushSupported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+function vapidKeyBytes(base64) {
+  const pad = '='.repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
+}
+
+async function pushSubscription(create) {
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub && create) {
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: vapidKeyBytes(window.THEORY_CONFIG.vapidPublicKey),
+    });
+  }
+  return sub;
+}
+
+async function sendReminderSettings(sub, enabled, prefs) {
+  const cfg = window.THEORY_CONFIG;
+  const res = await fetch(`${cfg.supabaseUrl}/rest/v1/rpc/theory_push_save`, {
+    method: 'POST',
+    headers: { apikey: cfg.supabaseKey, Authorization: `Bearer ${cfg.supabaseKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      p_name: currentName,
+      p_key: Sync.getCode() || '',
+      p_sub: sub.toJSON(),
+      p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jerusalem',
+      p_remind: prefs.remind,
+      p_nudge: prefs.nudge,
+      p_enabled: enabled,
+    }),
+  });
+  if (!res.ok) throw new Error(`save ${res.status}`);
+  return (await res.json()).status;
+}
+
+// Why reminders cannot be turned on here, or '' when they can.
+function reminderBlocker() {
+  if (isIos() && !isInstalled()) {
+    return 'באייפון התזכורות עובדות רק כשהאפליקציה מותקנת במסך הבית. ההוראות נמצאות למטה, ואחרי ההתקנה פותחים אותה מהמסך הבית וחוזרים לכאן.';
+  }
+  if (!pushSupported()) return 'הדפדפן הזה לא תומך בהתראות. נסי לפתוח את האפליקציה ב-Chrome או מהמסך הבית.';
+  if (Notification.permission === 'denied') {
+    return 'ההתראות חסומות לאפליקציה הזו. כדי להפעיל, צריך לאשר התראות בהגדרות הטלפון ואז לחזור לכאן.';
+  }
+  if (!Sync.getCode() || Sync.state === 'needs_code') {
+    return 'כדי להפעיל תזכורות, ההתקדמות צריכה להיות מחוברת לענן (סנכרון). נסי שוב כשיש חיבור לאינטרנט.';
+  }
+  return '';
+}
+
+function reminderStatusText(prefs) {
+  return prefs.on
+    ? `✓ התזכורות פעילות: ב-${prefs.remind}, ושוב ב-${prefs.nudge} אם היעד עוד לא הושג.`
+    : 'התזכורות כבויות.';
+}
+
+function renderReminders() {
+  const prefs = reminderPrefs();
+  const blocker = reminderBlocker();
+  const note = $('reminder-note');
+  note.textContent = blocker;
+  note.hidden = !blocker;
+  $('remind-time').value = prefs.remind;
+  $('nudge-time').value = prefs.nudge;
+  const toggle = $('reminder-toggle');
+  toggle.textContent = prefs.on ? '🔕 כיבוי התזכורות' : '🔔 הפעלת תזכורות';
+  toggle.className = prefs.on ? 'ghost wide' : 'primary wide';
+  toggle.disabled = Boolean(blocker) && !prefs.on;
+  $('reminder-status').textContent = reminderStatusText(prefs);
+  $('reminder-test').hidden = !prefs.on || Boolean(blocker);
+}
+
+async function turnRemindersOn() {
+  const prefs = reminderPrefs();
+  const status = $('reminder-status');
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') {
+    status.textContent = 'בלי אישור להתראות אי אפשר לשלוח תזכורות.';
+    renderReminders();
+    return;
+  }
+  status.textContent = 'מפעילה...';
+  const sub = await pushSubscription(true);
+  const res = await sendReminderSettings(sub, true, prefs);
+  if (res !== 'on') throw new Error(res);
+  saveReminderPrefs({ ...prefs, on: true });
+  renderReminders();
+  showToast('🔔 התזכורות הופעלו');
+}
+
+async function turnRemindersOff() {
+  const prefs = reminderPrefs();
+  const sub = await pushSubscription(false);
+  if (sub) {
+    try { await sendReminderSettings(sub, false, prefs); } catch (e) { /* offline: the server forgets it later */ }
+    await sub.unsubscribe();
+  }
+  saveReminderPrefs({ ...prefs, on: false });
+  renderReminders();
+}
+
+$('reminder-toggle').addEventListener('click', async () => {
+  const btn = $('reminder-toggle');
+  btn.disabled = true;
+  try {
+    if (reminderPrefs().on) await turnRemindersOff();
+    else await turnRemindersOn();
+  } catch (e) {
+    $('reminder-status').textContent = 'לא הצלחנו לשמור את התזכורות. בדקי את החיבור לאינטרנט ונסי שוב.';
+  } finally {
+    btn.disabled = false;
+    if (!$('reminder-status').textContent.startsWith('לא')) renderReminders();
+  }
+});
+
+async function onReminderTimeChange() {
+  const prefs = { ...reminderPrefs(), remind: $('remind-time').value || '12:00', nudge: $('nudge-time').value || '19:00' };
+  saveReminderPrefs(prefs);
+  renderReminders();
+  if (!prefs.on) return;
+  try {
+    const sub = await pushSubscription(false);
+    if (sub && (await sendReminderSettings(sub, true, prefs)) === 'on') showToast('🔔 שעות התזכורת עודכנו');
+  } catch (e) {
+    $('reminder-status').textContent = 'השעות נשמרו בטלפון, ויעודכנו כשיחזור החיבור.';
+  }
+}
+$('remind-time').addEventListener('change', onReminderTimeChange);
+$('nudge-time').addEventListener('change', onReminderTimeChange);
+
+$('reminder-test').addEventListener('click', async () => {
+  const status = $('reminder-status');
+  try {
+    const sub = await pushSubscription(false);
+    if (!sub) throw new Error('no subscription');
+    const cfg = window.THEORY_CONFIG;
+    const res = await fetch(`${cfg.supabaseUrl}/functions/v1/theory-reminders`, {
+      method: 'POST',
+      headers: { apikey: cfg.supabaseKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'test', name: currentName, key: Sync.getCode(), endpoint: sub.endpoint }),
+    });
+    const data = await res.json();
+    status.textContent = data.status === 'sent'
+      ? 'נשלחה תזכורת לניסיון. היא אמורה להופיע בעוד כמה שניות.'
+      : 'התזכורת לניסיון לא נשלחה. נסי לכבות ולהפעיל שוב.';
+  } catch (e) {
+    status.textContent = 'התזכורת לניסיון לא נשלחה. בדקי את החיבור לאינטרנט.';
+  }
+});
+
+// Once per app open, after sync connects: refresh this phone's registration with the
+// server (the address can change), so reminders keep arriving.
+let remindersRefreshed = false;
+async function refreshReminders() {
+  if (remindersRefreshed) return;
+  const prefs = reminderPrefs();
+  if (!prefs.on || !pushSupported() || Notification.permission !== 'granted') return;
+  remindersRefreshed = true;
+  try {
+    const sub = await pushSubscription(true);
+    await sendReminderSettings(sub, true, prefs);
+  } catch (e) {
+    remindersRefreshed = false;
+  }
+}
 
 // ---------- Add to home screen (Phase 7) ----------
 // Android Chrome offers a prompt; on iPhone it is done from Safari's share menu.
@@ -1228,6 +1421,9 @@ function renderSyncInfo() {
 Sync.onChange = (state) => {
   $('sync-banner').hidden = state !== 'needs_code' || !currentName;
   renderSyncInfo();
+  if (state === 'ok') refreshReminders();
+  const visible = document.querySelector('[data-screen="settings"]:not([hidden])');
+  if (visible) renderReminders();
 };
 
 // After the cloud copy was merged in, refresh whatever screen is showing.

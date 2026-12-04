@@ -5,5 +5,7 @@ window.THEORY_CONFIG = {
   supabaseUrl: 'https://hexqhmvnquaejjaygtpq.supabase.co',
   supabaseKey: 'sb_publishable_1O6OvPBkAk5GEbsofzYKDA_V-MT88Nr',
   // Shown on the progress screen so you can tell which version your phone is running.
-  appVersion: 'v6 (phases 6-7)',
+  // Public key for reminder notifications (the private key stays on the server).
+  vapidPublicKey: 'BEIin8gJSuC3_a7CgXYOtd5s9ON5ewZSp5nd0vwDwXFkgLZ6Xfv5VbxD8kjRyq6Th_AaIrqaVQywrtCPVq6U4yE',
+  appVersion: 'v6.1 (reminders)',
 };

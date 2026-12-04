@@ -218,6 +218,22 @@
         <p class="muted small">גם מעט כל יום עדיף על הרבה פעם בשבוע.</p>
       </div>
       <div class="card">
+        <h2 class="card-title">🔔 תזכורות</h2>
+        <p class="muted small">תזכורת בשעה שתבחרי, ועוד אחת מאוחר יותר אם היעד היומי עוד לא הושג. אם כבר הגעת ליעד, לא תגיע תזכורת.</p>
+        <p id="reminder-note" class="feedback bad" hidden></p>
+        <div class="stack">
+          <label>תזכורת ראשונה
+            <input id="remind-time" class="field time-field" type="time" value="12:00" />
+          </label>
+          <label>תזכורת נוספת, רק אם היעד עוד לא הושג
+            <input id="nudge-time" class="field time-field" type="time" value="19:00" />
+          </label>
+          <button id="reminder-toggle" class="primary wide" type="button">🔔 הפעלת תזכורות</button>
+          <p id="reminder-status" class="muted small" aria-live="polite"></p>
+          <button id="reminder-test" class="link-btn" type="button" hidden>שליחת תזכורת לניסיון</button>
+        </div>
+      </div>
+      <div class="card">
         <h2 class="card-title">🎨 עיצוב</h2>
         <div id="theme-picker" class="theme-grid"></div>
         <p class="muted small">נשמר בטלפון הזה.</p>
