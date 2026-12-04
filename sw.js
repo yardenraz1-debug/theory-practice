@@ -1,6 +1,6 @@
 // Offline cache. Network first, so updates reach the phone as soon as it is online;
 // the cached copy is used only when the phone is offline.
-const CACHE = 'theory-practice-v5-1';
+const CACHE = 'theory-practice-v5-2';
 const SHELL = [
   './',
   'index.html',
@@ -18,7 +18,11 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+  // cache: 'reload' skips the browser's own HTTP cache, so a new version never
+  // stores an old copy of a file.
+  event.waitUntil(
+    caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+  );
   self.skipWaiting();
 });
 
@@ -33,8 +37,18 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  // Files from this site are always checked with the server (cache: 'no-cache'), because
+  // GitHub Pages lets browsers keep files for 10 minutes, which made updates arrive late.
+  const sameSite = new URL(event.request.url).origin === self.location.origin;
+  let request = event.request;
+  if (sameSite) {
+    // A page load cannot be copied with new options, so it is rebuilt from its address.
+    request = event.request.mode === 'navigate'
+      ? new Request(event.request.url, { cache: 'no-cache' })
+      : new Request(event.request, { cache: 'no-cache' });
+  }
   event.respondWith(
-    fetch(event.request)
+    fetch(request)
       .then((response) => {
         const copy = response.clone();
         caches.open(CACHE).then((c) => c.put(event.request, copy));

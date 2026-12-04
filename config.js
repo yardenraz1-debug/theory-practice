@@ -5,5 +5,5 @@ window.THEORY_CONFIG = {
   supabaseUrl: 'https://hexqhmvnquaejjaygtpq.supabase.co',
   supabaseKey: 'sb_publishable_1O6OvPBkAk5GEbsofzYKDA_V-MT88Nr',
   // Shown on the progress screen so you can tell which version your phone is running.
-  appVersion: 'v5.1 (phase 5)',
+  appVersion: 'v5.2 (phase 5)',
 };
