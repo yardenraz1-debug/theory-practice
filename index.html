@@ -21,6 +21,22 @@
         document.documentElement.dataset.theme = 'pastel';
       }
     })();
+    // The look (settings "✨ תחושה"): screen transitions on or off, and the surface style (solid,
+    // see-through buttons, or liquid glass) with how see-through. Also before the first paint.
+    (function () {
+      try {
+        var l = JSON.parse(localStorage.getItem('theory-practice:look') || '{}');
+        var d = document.documentElement;
+        var g = Math.max(0, Math.min(60, Number(l.glass) || 0));
+        var s = l.style === 'liquid' || l.style === 'clear' ? l.style : 'solid';
+        var f = 100 - g;
+        d.style.setProperty('--btn-fill', (s === 'clear' ? f : 100) + '%');
+        d.style.setProperty('--glass-fill', f + '%');
+        d.style.setProperty('--glass-strong', Math.min(100, f + 20) + '%');
+        if (s !== 'solid') d.dataset.style = s;
+        d.dataset.motion = l.motion === false ? 'off' : 'on';
+      } catch (e) {}
+    })();
   </script>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
@@ -238,6 +254,26 @@
         <h2 class="card-title">🎨 עיצוב</h2>
         <div id="theme-picker" class="theme-grid"></div>
         <p class="muted small">נשמר בטלפון הזה.</p>
+      </div>
+      <div class="card">
+        <h2 class="card-title">✨ תחושה</h2>
+        <label class="look-row">
+          <span>
+            <b>אנימציות מעבר בין מסכים</b>
+            <span class="muted small">החלקה כשעוברים מסך</span>
+          </span>
+          <input id="look-motion" type="checkbox" />
+        </label>
+        <div class="look-label">סגנון</div>
+        <div id="look-styles" class="look-styles"></div>
+        <div id="look-glass-box" hidden>
+          <div class="look-glass-head"><span>כמה שקוף</span><span id="look-glass-value" class="muted small"></span></div>
+          <input id="look-glass" type="range" min="5" max="60" step="5" dir="ltr" />
+        </div>
+        <div class="look-preview">
+          <button class="primary" type="button" tabindex="-1">כפתור</button>
+          <button class="soft" type="button" tabindex="-1">כפתור רך</button>
+        </div>
       </div>
       <div class="card">
         <h2 class="card-title">☁️ סנכרון</h2>

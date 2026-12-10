@@ -43,7 +43,21 @@ let answered = false;
 
 // ---------- Navigation ----------
 
-function showScreen(name) {
+// Moving between screens, like a phone app (styles.css, "Screen transitions"):
+// - between the bottom tabs: a quick fade, the new screen rising a little into place;
+// - into a quiz, an exam or the settings: the new screen slides in over the whole width (from the left,
+//   in Hebrew) and the one behind moves aside and dims; coming out of them, the reverse.
+// The top bar and the tabs stay put. Off in settings (✨ תחושה).
+const DEEP_SCREENS = { quiz: 1, exam: 1, settings: 1 };
+let swapping = false;
+let pendingScroll = null;
+
+function visibleScreen() {
+  const v = document.querySelector('[data-screen]:not([hidden])');
+  return v ? v.dataset.screen : null;
+}
+
+function swapScreen(name) {
   document.querySelectorAll('[data-screen]').forEach((s) => {
     s.hidden = s.dataset.screen !== name;
   });
@@ -52,6 +66,45 @@ function showScreen(name) {
   document.querySelectorAll('.tabbar button').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
+  if (pendingScroll !== null) window.scrollTo(0, pendingScroll);
+  pendingScroll = null;
+}
+
+function showScreen(name) {
+  const from = visibleScreen();
+  const d = document.documentElement;
+  if (swapping) {
+    // A second change before the first one was drawn: the newest one wins.
+    swapScreen(name);
+    return;
+  }
+  if (!from || from === name || !document.startViewTransition || d.dataset.motion === 'off' || document.visibilityState !== 'visible') {
+    swapScreen(name);
+    return;
+  }
+  const kind = DEEP_SCREENS[name] && !DEEP_SCREENS[from] ? 'push' : DEEP_SCREENS[from] && !DEEP_SCREENS[name] ? 'pop' : 'tab';
+  d.dataset.vt = kind;
+  swapping = true;
+  try {
+    const t = document.startViewTransition(() => {
+      swapping = false;
+      swapScreen(name);
+    });
+    t.finished.finally(() => {
+      swapping = false;
+      if (d.dataset.vt === kind) delete d.dataset.vt;
+    });
+  } catch (e) {
+    swapping = false;
+    swapScreen(name);
+  }
+}
+
+// To the top of the screen being opened: after the change when one is on its way (so the screen she is
+// leaving doesn't jump first), at once otherwise.
+function scrollTop() {
+  if (swapping) pendingScroll = 0;
+  else window.scrollTo(0, 0);
 }
 
 tabbar.addEventListener('click', (e) => {
@@ -703,10 +756,74 @@ function renderThemePicker() {
   });
 }
 
+// ---------- Look: transitions and the surface style (settings "✨ תחושה"), kept on this phone ----------
+// index.html applies it before the first paint.
+
+const LOOK_KEY = 'theory-practice:look';
+const LOOK_STYLES = [
+  ['solid', 'רגיל', 'צבעים מלאים'],
+  ['clear', 'שקוף', 'כפתורים שקופים'],
+  ['liquid', 'זכוכית נוזלית', 'כמו באייפון'],
+];
+
+function getLook() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}');
+    const glass = Math.max(0, Math.min(60, Number(v.glass) || 0));
+    const style = v.style === 'liquid' || v.style === 'clear' ? v.style : 'solid';
+    return { motion: v.motion !== false, style, glass };
+  } catch (e) {
+    return { motion: true, style: 'solid', glass: 0 };
+  }
+}
+
+function applyLook(l) {
+  const d = document.documentElement;
+  const fill = 100 - l.glass;
+  d.style.setProperty('--btn-fill', (l.style === 'clear' ? fill : 100) + '%');
+  d.style.setProperty('--glass-fill', fill + '%');
+  d.style.setProperty('--glass-strong', Math.min(100, fill + 20) + '%');
+  if (l.style === 'solid') delete d.dataset.style;
+  else d.dataset.style = l.style;
+  d.dataset.motion = l.motion ? 'on' : 'off';
+}
+
+function setLook(l) {
+  try {
+    localStorage.setItem(LOOK_KEY, JSON.stringify(l));
+  } catch (e) { /* private mode: just for now */ }
+  applyLook(l);
+  renderLook();
+}
+
+function renderLook() {
+  const l = getLook();
+  $('look-motion').checked = l.motion;
+  const box = $('look-styles');
+  box.textContent = '';
+  LOOK_STYLES.forEach(([id, name, about]) => {
+    const b = el('button', 'look-style');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', l.style === id ? 'true' : 'false');
+    b.append(el('b', '', name), el('span', 'muted small', about));
+    b.addEventListener('click', () => {
+      setLook({ ...l, style: id, glass: id === 'solid' ? l.glass : l.glass || (id === 'liquid' ? 45 : 25) });
+    });
+    box.appendChild(b);
+  });
+  $('look-glass-box').hidden = l.style === 'solid';
+  $('look-glass').value = String(Math.max(5, l.glass));
+  $('look-glass-value').textContent = `${l.glass}%`;
+}
+
+$('look-motion').addEventListener('change', (e) => setLook({ ...getLook(), motion: e.target.checked }));
+$('look-glass').addEventListener('input', (e) => setLook({ ...getLook(), glass: Number(e.target.value) }));
+
 function renderSettings() {
   const p = loadProgress();
   $('goal-select').value = String(getGoal(p));
   renderThemePicker();
+  renderLook();
   renderSyncInfo();
   renderReminders();
   renderInstall($('install-settings'), false);
@@ -1405,7 +1522,7 @@ function goToTab(tab) {
   if (tab === 'mock') renderMock();
   if (tab === 'settings') renderSettings();
   showScreen(tab);
-  window.scrollTo(0, 0);
+  scrollTop();
 }
 
 // ---------- Review tab: mistakes and saved questions (Phase 5) ----------
@@ -1926,7 +2043,7 @@ function showExamResult() {
   const list = $('exam-wrong');
   list.textContent = '';
   r.wrong.forEach((w) => list.appendChild(buildWrongItem(w)));
-  window.scrollTo(0, 0);
+  scrollTop();
 }
 
 // One wrong (or unanswered) question in the results list, with its picture.
@@ -2022,7 +2139,7 @@ function renderReviewQuestion() {
   mountAsk($('exam-ask'), q, choice);
   const box = $('exam-review-explain');
   fillExplanation(box, q, choice, () => exam && exam.review && exam.review.list[exam.review.pos] === i);
-  window.scrollTo(0, 0);
+  scrollTop();
 }
 
 async function fillExplanation(box, q, choice, stillValid) {

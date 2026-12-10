@@ -858,3 +858,166 @@ button.wide, .wide { width: 100%; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- Look (settings "✨ תחושה"): see-through buttons, or liquid glass ---------- */
+
+label.look-row { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; text-align: start; }
+label.look-row > span { display: flex; flex-direction: column; align-items: flex-start; }
+label.look-row > span b { font-weight: 600; }
+label.look-row input { flex-shrink: 0; width: 24px; height: 24px; margin: 0; accent-color: var(--accent); }
+.look-label { margin: 14px 0 8px; font-weight: 600; }
+.look-styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.look-style {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px;
+  border: none;
+  border-radius: 14px;
+  background: none;
+  text-align: start;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.look-style[aria-pressed="true"] { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); }
+.look-glass-head { display: flex; justify-content: space-between; margin: 14px 0 6px; font-weight: 600; }
+#look-glass { width: 100%; accent-color: var(--accent); }
+.look-preview { display: flex; gap: 8px; margin-top: 14px; }
+.look-preview button { flex: 1; pointer-events: none; }
+
+/* "שקוף": the buttons' fill is see-through (--btn-fill, 40%..100%). */
+html[data-style="clear"] button.primary { background: color-mix(in srgb, var(--accent) var(--btn-fill, 100%), transparent); }
+html[data-style="clear"] button.soft { background: color-mix(in srgb, var(--accent-soft) var(--btn-fill, 100%), transparent); }
+
+/* "זכוכית נוזלית": frosted, see-through surfaces over a soft colour background, with a light edge and a
+   sheen. The surface colours turn to glass inside the page (the theme's own colours stay on <html>, so the
+   theme previews keep theirs). --glass-fill is how solid (40%..100%). */
+html[data-style="liquid"] {
+  --sheen: 0.5;
+  --edge: 0.7;
+  --glass-line-c: rgba(255, 255, 255, 0.55);
+  --card-solid: var(--card);
+  --accent-soft-solid: var(--accent-soft);
+  --good-soft-solid: var(--good-soft);
+  --bad-soft-solid: var(--bad-soft);
+  --warn-soft-solid: var(--warn-soft);
+  background: var(--background);
+}
+html[data-style="liquid"][data-theme="night"] {
+  --sheen: 0.1;
+  --edge: 0.16;
+  --glass-line-c: rgba(255, 255, 255, 0.12);
+}
+html[data-style="liquid"] body {
+  background: transparent;
+  --card: color-mix(in srgb, var(--card-solid) var(--glass-fill, 55%), transparent);
+  --accent-soft: color-mix(in srgb, var(--accent-soft-solid) var(--glass-fill, 55%), transparent);
+  --good-soft: color-mix(in srgb, var(--good-soft-solid) var(--glass-fill, 55%), transparent);
+  --bad-soft: color-mix(in srgb, var(--bad-soft-solid) var(--glass-fill, 55%), transparent);
+  --warn-soft: color-mix(in srgb, var(--warn-soft-solid) var(--glass-fill, 55%), transparent);
+  --line: var(--glass-line-c);
+}
+html[data-style="liquid"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transform: translateZ(0);
+  background:
+    radial-gradient(45% 35% at 12% 12%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+    radial-gradient(40% 30% at 92% 28%, color-mix(in srgb, var(--good) 28%, transparent), transparent 70%),
+    radial-gradient(55% 40% at 30% 70%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%),
+    radial-gradient(45% 35% at 85% 92%, color-mix(in srgb, var(--good) 22%, transparent), transparent 70%),
+    var(--background);
+}
+html[data-style="liquid"] .card,
+html[data-style="liquid"] .option,
+html[data-style="liquid"] button.soft,
+html[data-style="liquid"] button.ghost,
+html[data-style="liquid"] .look-style {
+  background-image: linear-gradient(150deg, rgba(255, 255, 255, var(--sheen)) 0%, rgba(255, 255, 255, 0) 42%);
+}
+html[data-style="liquid"] .card,
+html[data-style="liquid"] .option:not(.selected, .correct, .wrong) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, var(--edge)), 0 0 0 1px var(--line);
+}
+html[data-style="liquid"] button.primary,
+html[data-style="liquid"] .today-cta {
+  background-color: color-mix(in srgb, var(--accent) var(--glass-strong, 75%), transparent);
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 55%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.1),
+    0 8px 22px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+/* The bars: the only real blur. */
+html[data-style="liquid"] .topbar {
+  background: color-mix(in srgb, var(--background) 50%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+html[data-style="liquid"] .tabbar {
+  background: color-mix(in srgb, var(--card-solid) 50%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: 0 -1px 0 var(--line), inset 0 1px 0 rgba(255, 255, 255, var(--edge));
+}
+
+/* ---------- Screen transitions (showScreen in app.js) ---------- */
+/* The screens move; the page background, the top bar and the tabs stay put. The screens are see-through
+   (so the glass background shows), so the one underneath is cut off where the one on top covers it (with
+   the same easing, the edges meet). Off in settings. */
+
+:root {
+  --nav-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --nav-time: 420ms;
+}
+#app { view-transition-name: screen; }
+.topbar { view-transition-name: topbar; }
+.tabbar { view-transition-name: tabbar; }
+
+::view-transition-old(root),
+::view-transition-new(root) { animation: none; }
+::view-transition-group(topbar),
+::view-transition-group(tabbar) { z-index: 50; }
+::view-transition-group(screen) { animation: none; }
+::view-transition-old(screen),
+::view-transition-new(screen) { mix-blend-mode: normal; animation: none; }
+
+@keyframes tp-push-in { from { transform: translateX(-100%); } }
+@keyframes tp-push-out { to { transform: translateX(30%); filter: brightness(0.8); clip-path: inset(0 0 0 70%); } }
+@keyframes tp-pop-out { to { transform: translateX(-100%); } }
+@keyframes tp-pop-in {
+  from { transform: translateX(30%); filter: brightness(0.8); clip-path: inset(0 0 0 70%); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@keyframes tp-fade-out { to { opacity: 0; transform: scale(0.985); } }
+@keyframes tp-fade-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+
+html[data-vt="push"]::view-transition-new(screen) {
+  z-index: 2;
+  animation: var(--nav-time) var(--nav-ease) both tp-push-in;
+  box-shadow: 0 0 28px rgb(0 0 0 / 0.1);
+}
+html[data-vt="push"]::view-transition-old(screen) {
+  animation: var(--nav-time) var(--nav-ease) both tp-push-out;
+}
+html[data-vt="pop"]::view-transition-old(screen) {
+  z-index: 2;
+  animation: calc(var(--nav-time) * 0.9) var(--nav-ease) both tp-pop-out;
+  box-shadow: 0 0 28px rgb(0 0 0 / 0.1);
+}
+html[data-vt="pop"]::view-transition-new(screen) {
+  animation: calc(var(--nav-time) * 0.9) var(--nav-ease) both tp-pop-in;
+}
+/* Tabs: the old one fades away quickly, the new one fades in rising a little (like the Claude app). */
+html[data-vt="tab"]::view-transition-old(screen) {
+  animation: 110ms ease-in both tp-fade-out;
+}
+html[data-vt="tab"]::view-transition-new(screen) {
+  animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms both tp-fade-in;
+}
+html[data-motion="off"]::view-transition-group(*),
+html[data-motion="off"]::view-transition-old(*),
+html[data-motion="off"]::view-transition-new(*) { animation: none !important; }
