@@ -474,16 +474,50 @@ function readiness(p) {
   return { pct, ready, coverage, seen, total: pool.length, exams: recent.length };
 }
 
-// Daily practice: a few mistakes first, then new questions, then ones to refresh. Licence B.
-function dailyIds(count) {
+// Picks questions for the daily practice and the mock exam. Mostly ones she has not
+// answered yet; each place has a small chance (reviewShare) to be a question from the
+// review tab (mistakes and saved), so some days have a few and some have none. If new
+// questions run out, ones she saw long ago come first (with some luck mixed in), and
+// ones she saw in the last day come last. The final order is fully shuffled.
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function mixIds(pool, count, reviewShare) {
   const p = loadProgress();
-  const pool = poolB();
-  const poolSet = new Set(pool);
-  const mistakes = shuffle(mistakeIds().filter((id) => poolSet.has(id))).slice(0, Math.ceil(count / 3));
-  const used = new Set(mistakes);
-  const unseen = shuffle(pool.filter((id) => !p.answers[id] && !used.has(id)));
-  const rest = shuffle(pool.filter((id) => p.answers[id] && !used.has(id)));
-  return [...mistakes, ...unseen, ...rest].slice(0, count);
+  const inReview = new Set([...mistakeIds(), ...savedIds()]);
+  const unseen = [];
+  const review = [];
+  const seen = [];
+  pool.forEach((id) => {
+    if (inReview.has(id)) review.push(id);
+    else if (!p.answers[id]) unseen.push(id);
+    else seen.push(id);
+  });
+
+  let reviewN = 0;
+  for (let i = 0; i < count; i += 1) if (Math.random() < reviewShare) reviewN += 1;
+  reviewN = Math.min(reviewN, review.length);
+
+  const now = Date.now();
+  const age = (id) => Math.max(0, now - (p.answers[id].t || 0));
+  const seenOrder = seen
+    .map((id) => ({ id, recent: age(id) < DAY_MS, w: Math.random() * (age(id) + DAY_MS) }))
+    .sort((x, y) => x.recent - y.recent || y.w - x.w)
+    .map((x) => x.id);
+
+  const reviewMix = shuffle(review);
+  const picked = [
+    ...reviewMix.slice(0, reviewN),
+    ...shuffle(unseen).slice(0, count - reviewN),
+  ];
+  // Not enough new questions: fill with older ones, then the rest of the review list.
+  const fill = [...seenOrder, ...reviewMix.slice(reviewN)];
+  for (let i = 0; picked.length < count && i < fill.length; i += 1) picked.push(fill[i]);
+  return shuffle(picked);
+}
+
+// Daily practice, licence B.
+function dailyIds(count) {
+  return mixIds(poolB(), count, 0.25);
 }
 
 function startDaily() {
@@ -1868,7 +1902,7 @@ $('mock-form').addEventListener('submit', (e) => {
     msg.hidden = false;
     return;
   }
-  startExam(shuffle(pool).slice(0, EXAM_COUNT), licence);
+  startExam(mixIds(pool, EXAM_COUNT, 0.15), licence);
 });
 
 // Switches the question card between taking the exam and reviewing it.
