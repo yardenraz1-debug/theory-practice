@@ -1021,3 +1021,17 @@ html[data-vt="tab"]::view-transition-new(screen) {
 html[data-motion="off"]::view-transition-group(*),
 html[data-motion="off"]::view-transition-old(*),
 html[data-motion="off"]::view-transition-new(*) { animation: none !important; }
+
+.bonus-round {
+  display: grid; gap: 3px; width: 100%; padding: 14px 16px;
+  background: var(--accent-soft); color: inherit; text-align: start;
+  border: 0; border-radius: 18px; font: inherit;
+}
+button.bonus-round { cursor: pointer; grid-template-columns: 1fr auto; }
+button.bonus-round::after { content: '‹'; grid-area: 1 / 2 / 3; align-self: center; font-size: 24px; }
+@media (prefers-reduced-motion: no-preference) {
+  .option, .bonus-round { transition: background-color .2s, box-shadow .2s, transform .16s; }
+  button.bonus-round:active { transform: scale(.98); }
+  .bonus-round, .option.correct { animation: answer-in .26s ease-out; }
+  @keyframes answer-in { from { opacity: .65; translate: 0 4px; } }
+}

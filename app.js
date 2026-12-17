@@ -524,7 +524,7 @@ function startDaily() {
   const p = loadProgress();
   const goal = getGoal(p);
   const left = goal - todayCount(p);
-  const count = left > 0 ? Math.max(5, left) : 10;
+  const count = left > 0 ? left : 10;
   startSession(dailyIds(count), 'תרגול יומי', 'learn');
 }
 
@@ -547,7 +547,7 @@ function renderLearn() {
     el('span', 'cta-sub', reached
       ? 'היעד של היום הושג 🎉 אפשר להמשיך'
       : done
-        ? `עוד ${goal - done} שאלות עד היעד של היום`
+        ? goal - done === 1 ? 'עוד שאלה אחת עד היעד של היום' : `עוד ${goal - done} שאלות עד היעד של היום`
         : `${goal} שאלות, כמה דקות ביום`),
   );
   cta.addEventListener('click', startDaily);
@@ -571,6 +571,31 @@ function renderLearn() {
   stats.appendChild(txt);
   stats.addEventListener('click', () => goToTab('progress'));
   today.append(cta, stats);
+  const prior = new Date();
+  prior.setDate(prior.getDate() - 1);
+  const key = todayKey(prior);
+  const yesterday = p.daily[key];
+  const missed = yesterday === undefined
+    ? !p.days.includes(key) && Object.keys(p.daily).some(k => k < key)
+    : yesterday < goal;
+  const bonus = Math.min(3, Math.ceil(goal / 5));
+  const extra = goal + bonus - done;
+  if (missed && extra > 0) {
+    const offer = el('button', 'bonus-round');
+    offer.type = 'button';
+    offer.append(
+      el('strong', '', reached ? 'כל הכבוד, הגעת ליעד!' :
+        yesterday ? 'אתמול התקדמת חלק מהדרך' : 'אתמול לא נרשם תרגול'),
+      el('span', '', reached
+        ? extra === 1 ? 'בא לך עוד שאלה אחת?' : `בא לך עוד ${extra} שאלות בונוס?`
+        : `רוצה להוסיף קצת היום? תרגול של ${extra} שאלות כולל בונוס`),
+    );
+    offer.addEventListener('click', () => startSession(dailyIds(extra), 'תרגול עם בונוס', 'learn'));
+    today.append(offer);
+  } else if (reached) {
+    today.append(el('div', 'bonus-round', missed ? '✨ השלמת גם את הבונוס! כל הכבוד' :
+      `✨ ענית היום על ${done} שאלות. כל הכבוד!`));
+  }
 
   renderReadiness(p);
   renderIdea(p);
