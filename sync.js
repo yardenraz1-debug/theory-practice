@@ -154,6 +154,8 @@ function mergeProgress(a, b) {
     // The copy with more attempts is newer; on a tie keep the later one.
     if ((x.seen || 0) > (y.seen || 0)) answers[id] = x;
     else if ((x.seen || 0) === (y.seen || 0) && (x.t || 0) >= (y.t || 0)) answers[id] = x;
+    // Keep a historical success even when the other device has a newer mistake.
+    if (x.solvedB || y.solvedB || x.correct || y.correct) answers[id] = { ...answers[id], solvedB: true };
   });
   out.answers = answers;
 

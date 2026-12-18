@@ -971,7 +971,7 @@ html[data-style="liquid"] .tabbar {
 
 :root {
   --nav-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --nav-time: 420ms;
+  --nav-time: 340ms;
 }
 #app { view-transition-name: screen; }
 .topbar { view-transition-name: topbar; }
@@ -993,7 +993,7 @@ html[data-style="liquid"] .tabbar {
   to { clip-path: inset(0 0 0 0); }
 }
 @keyframes tp-fade-out { to { opacity: 0; transform: scale(0.985); } }
-@keyframes tp-fade-in { from { opacity: 0; transform: translateY(10px) scale(0.985); } }
+@keyframes tp-fade-in { from { opacity: 0; transform: translateX(var(--tab-offset, 0px)) scale(0.99); } }
 
 html[data-vt="push"]::view-transition-new(screen) {
   z-index: 2;
@@ -1016,7 +1016,7 @@ html[data-vt="tab"]::view-transition-old(screen) {
   animation: 110ms ease-in both tp-fade-out;
 }
 html[data-vt="tab"]::view-transition-new(screen) {
-  animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms both tp-fade-in;
+  animation: 235ms cubic-bezier(0.2, 0.8, 0.2, 1) 25ms both tp-fade-in;
 }
 html[data-motion="off"]::view-transition-group(*),
 html[data-motion="off"]::view-transition-old(*),
@@ -1034,4 +1034,37 @@ button.bonus-round::after { content: '‹'; grid-area: 1 / 2 / 3; align-self: ce
   button.bonus-round:active { transform: scale(.98); }
   .bonus-round, .option.correct { animation: answer-in .26s ease-out; }
   @keyframes answer-in { from { opacity: .65; translate: 0 4px; } }
+}
+
+.b-road { display:grid; gap:10px; text-align:start; width:100%; color:inherit; font:inherit; margin-block:12px; }
+button.b-road { cursor:pointer; }
+.road-line { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; }
+.road-line bdi { font-weight:750; font-variant-numeric:tabular-nums; }
+.road-track { background:var(--accent-soft); border-radius:20px; height:8px; overflow:hidden; }
+.road-track span { display:block; height:100%; background:linear-gradient(90deg,var(--accent-2),var(--accent)); border-radius:inherit; transform-origin:right; }
+.road-shelf { display:grid; grid-template-columns:repeat(auto-fit,minmax(88px,1fr)); gap:7px; }
+.road-shelf div { display:grid; text-align:center; align-content:start; gap:4px; border:1px solid var(--line); border-radius:16px; padding:9px 2px; font-size:.84rem; }
+.road-shelf span { font-size:1.6rem; filter:grayscale(1); opacity:.48; }
+.road-shelf .earned { background:var(--accent-soft); }
+.earned span { filter:none; opacity:1; }
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion="off"]) .road-track span { animation:road-fill .55s cubic-bezier(.2,.8,.25,1); }
+  html:not([data-motion="off"]) :is(.tabbar .active .tab-icon,.earned span,#quiz-feedback:not([hidden])) { animation:lift-in .34s ease-out; }
+  @keyframes road-fill { from { transform:scaleX(0); } }
+  @keyframes lift-in { from { scale:.91; opacity:.4; } 65% { scale:1.04; } }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+  html:not([data-motion="off"]) :is(button:not(:disabled),a[href]):not([role="slider"]) {
+    transition-property: background-color,color,box-shadow,scale,transform,opacity;
+    transition-duration: .19s;
+    transition-timing-function: cubic-bezier(.2,.8,.24,1);
+  }
+  html:not([data-motion="off"]) :is(button:not(:disabled),a[href]):active { scale:.967; transition-duration:65ms; }
+  html:not([data-motion="off"]) button[aria-pressed="true"] { animation:confirm-tap .24s ease-out; }
+  @keyframes confirm-tap { 45% { scale:1.035; } }
+}
+html[data-motion="off"] :is(.recipe-results li,.practice-feedback,.option,.bonus-round) { animation:none; }
+@media (prefers-reduced-motion:reduce) {
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*) { animation:none!important; }
 }

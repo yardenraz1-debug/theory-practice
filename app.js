@@ -65,6 +65,8 @@ function swapScreen(name) {
   const tab = name === 'exam' ? 'mock' : name;
   document.querySelectorAll('.tabbar button').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
+    if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
   });
   if (pendingScroll !== null) window.scrollTo(0, pendingScroll);
   pendingScroll = null;
@@ -78,11 +80,13 @@ function showScreen(name) {
     swapScreen(name);
     return;
   }
-  if (!from || from === name || !document.startViewTransition || d.dataset.motion === 'off' || document.visibilityState !== 'visible') {
+  if (!from || from === name || !motionAllowed() || !document.startViewTransition || d.dataset.motion === 'off' || document.visibilityState !== 'visible') {
     swapScreen(name);
     return;
   }
   const kind = DEEP_SCREENS[name] && !DEEP_SCREENS[from] ? 'push' : DEEP_SCREENS[from] && !DEEP_SCREENS[name] ? 'pop' : 'tab';
+  const tabs = Array.from(document.querySelectorAll('[data-tab]'), b => b.dataset.tab);
+  d.style.setProperty('--tab-offset', tabs.indexOf(name) > tabs.indexOf(from) ? '-28px' : '28px');
   d.dataset.vt = kind;
   swapping = true;
   try {
@@ -212,6 +216,8 @@ function todayKey(date = new Date()) {
 function recordAnswer(id, ok) {
   const p = loadProgress();
   const a = p.answers[id] || { seen: 0, correct: 0 };
+  const firstB = ok && !a.correct && !a.solvedB && byId.get(id)?.licences.includes('B');
+  if (firstB) a.solvedB = true;
   const wasInReview = needsReview(a);
   a.seen += 1;
   if (ok) a.correct += 1;
@@ -231,6 +237,18 @@ function recordAnswer(id, ok) {
   p.daily[today] = before + 1;
   saveProgress(p);
 
+  if (firstB) {
+    const {count, stages, total} = bProgress(p);
+    const award = stages.slice().reverse().find(s => s.at === count);
+    if (award) {
+      showToast(award.icon + ' ' + award.label + ' · ' + count + ' מתוך ' + total);
+      const toast = $('toast');
+      if (motionAllowed() && toast.animate) toast.animate([
+        {scale: '.83',opacity:0},{scale:'1.05',opacity:1},{scale:'1'}
+      ], {duration:430,easing:'ease-out'});
+      return;
+    }
+  }
   // Small celebrations: the daily goal, and a streak that grows today.
   if (before < goal && before + 1 >= goal) {
     showToast(`🎉 הגעת ליעד של היום: ${goal} שאלות!`);
@@ -380,6 +398,56 @@ function timeGreeting() {
 }
 
 // The pool for licence B: the daily practice, readiness and coverage use it.
+// Coverage is cumulative. Repeats affect accuracy but never earn a second point.
+function bProgress(p) {
+  const ids = [...new Set(poolB())];
+  const pending = ids.filter(id => !(p.answers[id]?.correct > 0 || p.answers[id]?.solvedB));
+  const total = ids.length;
+  const count = total - pending.length;
+  const stages = [
+    [1, '🚦', 'יצאת לדרך'], [Math.ceil(total / 10), '🛣️', 'עשירית הדרך'],
+    [Math.ceil(total / 4), '🧭', 'רבע מהמאגר'], [Math.ceil(total / 2), '🏁', 'חצי דרך'],
+    [Math.ceil(total * .75), '⭐', 'שלושה רבעים'], [Math.ceil(total * .9), '🏅', 'ישורת אחרונה'],
+    [total, '🏆', 'כל המאגר'],
+  ].map(([at, icon, label]) => ({at, icon, label}));
+  return {count, total, pending, stages, next: stages.find(s => s.at > count)};
+}
+
+function renderRoad(p, compact) {
+  const {count, total, pending, stages, next} = bProgress(p);
+  if (!total) return null;
+  const box = el(compact ? 'button' : 'section', 'card b-road');
+  const line = el('span', 'road-line');
+  line.append(el('strong', '', 'רישיון B · פתרת נכון'), el('bdi', '', count + ' / ' + total));
+  line.lastChild.dir = 'ltr';
+  const track = el('span', 'road-track');
+  const fill = el('span', '');
+  fill.style.width = (100 * count / total) + '%';
+  track.append(fill);
+  box.append(line, track, el('span','small',next
+    ? next.icon + ' עוד ' + (next.at - count) + ' להישג הבא · ' + next.label
+    : '🏆 ענית נכון על כל השאלות במאגר!'));
+  if (compact) {
+    box.type = 'button';
+    box.addEventListener('click', () => goToTab('progress'));
+  } else {
+    const shelf = el('div','road-shelf');
+    stages.forEach(({at, icon, label}) => {
+      const badge = el('div', count >= at ? 'earned' : '');
+      badge.append(el('span','',icon), el('strong','',label), el('small','',count >= at ? '✓ ' + at : 'עוד ' + (at-count)));
+      shelf.append(badge);
+    });
+    box.append(shelf, el('p','small muted','כל שאלה נספרת פעם אחת, גם אם טעית בה אחר כך. ההישגים כוללים גם מבחני דמה.'));
+    if (pending.length) {
+      const go = el('button','primary','תרגול ממוקד · רק שאלות שעוד לא פתרת נכון');
+      go.type = 'button';
+      go.addEventListener('click', () => startSession(shuffle(pending).slice(0,10),'בדרך להישג הבא','progress'));
+      box.append(go);
+    }
+  }
+  return box;
+}
+
 function poolB() {
   return questions.filter((q) => q.licences.includes('B')).map((q) => q.id);
 }
@@ -597,6 +665,8 @@ function renderLearn() {
       `✨ ענית היום על ${done} שאלות. כל הכבוד!`));
   }
 
+  const road = renderRoad(p, true);
+  if (road) today.append(road);
   renderReadiness(p);
   renderIdea(p);
   renderCategories(p);
@@ -1345,7 +1415,16 @@ function startSession(ids, label, origin = 'learn', startIndex = 0) {
   renderQuestion();
 }
 
+function motionAllowed() {
+  return document.documentElement.dataset.motion !== 'off' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 function renderQuestion() {
+  if (session.index && motionAllowed()) {
+    [$('quiz-question'), $('quiz-options')].forEach((node, i) =>
+      node.animate?.([{opacity:.25,translate:'-15px 0'}, {opacity:1,translate:'0 0'}],
+        {duration:240,delay:i*35,fill:'backwards',easing:'cubic-bezier(.2,.75,.22,1)'}));
+  }
   answered = false;
   session.choice = null;
   const q = byId.get(session.ids[session.index]);
@@ -1546,10 +1625,10 @@ function showSummary() {
     if (left) p.textContent += ` נשארו ${left} שאלות ברשימת הטעויות.`;
     else p.textContent += ' רשימת הטעויות ריקה. כל הכבוד!';
   } else {
-    again.textContent = 'סשן נוסף';
+    again.textContent = session.origin === 'progress' ? 'להישגים שלי' : 'סשן נוסף';
   }
   const origin = session.origin;
-  again.addEventListener('click', () => goToTab(origin === 'review' ? 'review' : 'practice'));
+  again.addEventListener('click', () => goToTab(origin === 'progress' ? origin : origin === 'review' ? 'review' : 'practice'));
   const home = document.createElement('button');
   home.type = 'button';
   home.className = 'ghost';
@@ -1777,6 +1856,8 @@ function renderProgress() {
     stats.appendChild(box);
   });
   body.appendChild(stats);
+  const road = renderRoad(p, false);
+  if (road) body.append(road);
 
   // This week against the daily goal.
   const goal = getGoal(p);
